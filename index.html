@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>RC car workshop</title>
-<meta name="claude:search" content="A guide and workbench for building an electric RC car from scratch: design, build, wire, tune and drive. People tick off build steps, track parts and cost, work out gearing and speed, diagnose handling problems and keep a build notebook. Clay-red page with a cutaway drawing of a buggy. Also known as an RC car handbook, build log or RC setup sheet.">
+<meta name="claude:search" content="A guide and workbench for building an electric RC car: explore car types, browse an illustrated parts library with prices and shops, check which parts are compatible, and follow a build plan. People track what is in their car on a visual build map, tick off steps, work out gearing and keep a log. Clay-red pages with drawn cars and parts. Also known as an RC car handbook, parts picker or build log.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Design, build, wire, tune and drive your own electric RC car. Guide, calculators, parts tracker and build notebook.">
+<meta name="description" content="Explore, design, build, wire, tune and drive your own electric RC car. Parts library with compatibility checks, build map and notebook.">
 <meta name="theme-color" content="#c2410f">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
@@ -16,67 +16,64 @@
   <a class="brand" href="#home">RC car workshop</a>
   <nav class="tabs" aria-label="Main">
     <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6M4 20h16"/></svg>Dashboard</a>
+    <a href="#explore" data-tab="explore"><svg viewBox="0 0 24 24"><path d="M2 15l2-4 4-1 3-4h5l3 4 3 2v3M2 15h2M10 15h5"/><circle cx="7" cy="16" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg>Explore</a>
+    <a href="#library" data-tab="library"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16M12 11v3"/></svg>Library</a>
+    <a href="#car" data-tab="mine" id="mineTab"><svg viewBox="0 0 24 24"><path d="M6 3h13v18H6zM6 7H4M6 12H4M6 17H4M10 8h5M10 12h5"/></svg>Notebook</a>
     <a href="#design" data-tab="guide" id="guideTab"><svg viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/></svg>Guide</a>
-    <a href="#calc" data-tab="calc"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="5"/><circle cx="18" cy="7" r="3"/><path d="M9 7v2M9 19v2M2 14h2M14 14h2M18 2v2M18 10v2"/></svg>Gearing</a>
-    <a href="#parts" data-tab="parts"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16M12 11v3"/></svg>Parts</a>
-    <a href="#notebook" data-tab="notebook"><svg viewBox="0 0 24 24"><path d="M6 3h13v18H6zM6 7H4M6 12H4M6 17H4M10 8h5M10 12h5"/></svg>Notebook</a>
   </nav>
 </header>
-<nav class="sub scroll" id="sub" aria-label="Guide chapters" hidden>
-  <a href="#design">Design</a><a href="#build">Build</a><a href="#wire">Wire</a><a href="#tune">Tune</a><a href="#drive">Drive</a><a href="#reference">Reference</a>
-</nav>
+<nav class="sub scroll" id="sub" aria-label="Pages in this section" hidden></nav>
 
 <main>
 <!-- Dashboard -->
 <section id="v-home" class="view">
-  <div class="band clay hero">
-    <div class="heroText">
-      <h1 id="carTitle">Build your own RC car</h1>
-      <p id="heroLine">Tap any part of the buggy to see what it does.</p>
-    </div>
-    <svg id="car" viewBox="0 20 900 400" role="group" aria-label="Side view of a buggy with its body off"></svg>
-    <div class="partCard" id="partCard" aria-live="polite"></div>
-    <div class="chips scroll" id="partChips"></div>
-  </div>
-  <div class="band">
-    <div class="next" id="next"></div>
-    <h2>Build progress</h2>
-    <div id="stages" class="bars"></div>
-  </div>
+  <div class="band clay hero" id="hero"></div>
+  <div class="band" id="homeMain"></div>
   <div class="band soft">
     <div class="cols">
-      <div><h2>Budget</h2><div id="money"></div><a class="more" href="#parts">Open the parts list</a></div>
+      <div id="moneyBox"><h2>Cost</h2><div id="money"></div></div>
       <div><h2>Battery</h2><p class="hint">Record its state each time you put it away.</p>
         <div class="seg" id="packSeg" role="group" aria-label="Battery state"></div><p id="packMsg"></p></div>
-      <div><h2>Runs and service</h2><div id="runs"></div><a class="more" href="#notebook">Open the notebook</a></div>
+      <div><h2>Runs and service</h2><div id="runs"></div><a class="more" href="#log">Open the log</a></div>
     </div>
   </div>
-  <div class="band">
-    <h2>Your car</h2>
-    <form class="fields" id="carForm">
-      <label>Name<input id="car-name" maxlength="40" placeholder="Name your car" autocomplete="off"></label>
-      <label>Type<select id="car-type"><option>Buggy</option><option>Truggy</option><option>Short course truck</option><option>Monster truck</option><option>Touring car</option><option>Drift car</option><option>Rock crawler</option></select></label>
-      <label>Scale<select id="car-scale"><option>1/10</option><option>1/8</option><option>1/12</option><option>1/14</option><option>1/16</option><option>1/18</option></select></label>
-      <label>Budget, $<input id="car-budget" type="number" inputmode="decimal" min="0" placeholder="Set a limit"></label>
-    </form>
-    <p class="hint">The guide is written around a 1/10 electric buggy. The method is the same for other types, but the setup numbers and part sizes will differ.</p>
-  </div>
 </section>
+
+<!-- Explore -->
+<section id="v-explore" class="view" hidden>
+  <div class="band clay"><h1>Which car should you build?</h1><p>Start with where you will drive. Open a type to see its strengths, weaknesses and starter builds.</p><div class="chips" id="surf" role="group" aria-label="Where you will drive"></div></div>
+  <div class="band"><div class="cards" id="types"></div></div>
+  <div class="band soft"><h2>Starter builds by cost</h2><p>Each is a full parts list that you can load and change. Costs add up example prices and estimates for the car, electronics, battery and charger, but not tools.</p><div id="starters"></div></div>
+</section>
+<section id="v-type" class="view" hidden></section>
+
+<!-- Library -->
+<section id="v-library" class="view" hidden>
+  <div class="band clay"><h1>Parts library</h1><label class="search">Search parts<input id="lq" type="search" autocomplete="off"></label><label class="tick" id="fitTickBox"><input type="checkbox" id="fitTick"><span id="fitTickText"></span></label></div>
+  <div class="band"><div class="chips scroll" id="cats" role="group" aria-label="Part category"></div><p id="catHint"></p><div class="cards" id="items"></div></div>
+</section>
+<section id="v-item" class="view" hidden></section>
+
+<!-- Notebook: my car, map, plan -->
+<section id="v-car" class="view" hidden></section>
+<section id="v-map" class="view" hidden></section>
+<section id="v-plan" class="view" hidden></section>
 
 <!-- Design -->
 <section id="v-design" class="view" hidden>
   <div class="band clay"><h1>Design the car around its parts</h1><p>Choose the surface, then the donor parts, then draw the chassis to fit. In that order, most of the hard decisions make themselves.</p></div>
+  <div class="band clay hero"><p>Tap any part to see what it does. This is a 2WD buggy, and the other types use the same systems.</p><svg id="car" viewBox="0 20 900 400" role="group" aria-label="Side view of a buggy with its body off"></svg><div class="partCard" id="partCard" aria-live="polite"></div><div class="chips scroll" id="partChips"></div></div>
   <div class="band">
     <h2>Choose a route</h2>
     <div class="cols routes">
-      <article><h3>Hybrid build</h3><p class="tag">Best fit for this guide</p><p>You make the chassis, mounts and layout. The gearbox, arms, hubs and shocks come from an existing model.</p><p><b>Choose it if</b> you want your own design without cutting gears. Spares stay easy to buy.</p></article>
+      <article><h3>Your own chassis</h3><p>You make the chassis, mounts and layout. The gearbox, arms, hubs and shocks come from an existing model.</p><p><b>Choose it if</b> you want your own design without cutting gears. Spares stay easy to buy.</p></article>
       <article><h3>Kit build</h3><p>Every part fits and the manual covers setup. You still choose the motor, radio and battery.</p><p><b>Choose it if</b> you want to be driving soon. A kit often costs less than the same parts bought one by one.</p></article>
       <article><h3>Fully 3D printed</h3><p>Print almost everything, then add bearings, screws, shocks and electronics. Open designs such as Tarmo5 exist to learn from.</p><p><b>Choose it if</b> you own a printer and like redesigning broken parts. Use PETG or nylon near the motor, because PLA softens with heat.</p></article>
     </div>
   </div>
   <div class="band soft">
-    <h2>Reference car</h2>
-    <p>A two-wheel-drive 1/10 buggy on a 2S battery. It has the fewest parts, and it copes with dirt, grass and tarmac.</p>
+    <h2>An example layout</h2>
+    <p>These numbers are for a two-wheel-drive 1/10 buggy. Use them to see how the pieces fit together, then set your own on the notebook pages.</p>
     <svg id="plan" viewBox="0 0 360 470" role="img" aria-label="Top view of the chassis layout with wheelbase about 280 millimeters and width up to about 250 millimeters"></svg>
     <table class="kv"><tbody>
       <tr><th>Wheelbase</th><td>About 280 mm. Longer is steadier, shorter turns quicker.</td></tr>
@@ -107,12 +104,6 @@
       <tr><td><b>Printed PETG or nylon</b></td><td>Fast changes and complex mounts.</td><td>Needs ribs or 5 mm thickness to be stiff.</td></tr>
     </tbody></table>
   </div>
-</section>
-
-<!-- Build -->
-<section id="v-build" class="view" hidden>
-  <div class="band clay"><h1>Build it one checked step at a time</h1><p>Each step ends with a test. Tick it only when the test passes, and your place is kept on the dashboard.</p></div>
-  <div class="band" id="steps"></div>
 </section>
 
 <!-- Wire -->
@@ -159,9 +150,9 @@
   <div class="band" id="fixes" aria-live="polite"></div>
   <div class="band soft">
     <h2>Setup sheet</h2>
-    <p>Starting ranges are for a 1/10 buggy. Use your donor car’s manual first if it gives a setup.</p>
+    <p id="setupHint"></p>
     <table class="setup"><thead><tr><th>Setting</th><th>Front</th><th>Rear</th></tr></thead><tbody id="setup"></tbody></table>
-    <button class="btn" id="saveSetup">Save this setup to the notebook</button>
+    <button class="btn" id="saveSetup">Save this setup to the log</button>
   </div>
   <div class="band">
     <h2>Tune in this order</h2>
@@ -223,6 +214,7 @@
       <label>Spur teeth<input id="g-spur" type="number" inputmode="numeric" min="10"></label>
       <label>Internal ratio<input id="g-internal" type="number" inputmode="decimal" step="0.01" min="0.1"></label>
       <label>Tire diameter, mm<input id="g-tire" type="number" inputmode="decimal" min="10"></label>
+      <button class="btn dark" type="button" id="fillGear">Use my car’s parts</button>
     </form>
   </div>
   <div class="band">
@@ -239,7 +231,7 @@
       <label>Charge rate, C<input id="b-rate" type="number" inputmode="decimal" step="0.1" min="0.1"></label>
     </form>
     <div class="cols" id="battOut"></div>
-    <p class="hint">Printed C ratings are often optimistic. A relaxed 1/10 buggy averages somewhere around 15 to 25 A. Time one full run and adjust the draw until it matches.</p>
+    <p class="hint">Printed C ratings are often optimistic. A relaxed 1/10 car averages somewhere around 15 to 25 A. Time one full run and adjust the draw until it matches.</p>
   </div>
   <div class="band">
     <h2>Scale converter</h2>
@@ -250,24 +242,9 @@
   </div>
 </section>
 
-<!-- Parts -->
-<section id="v-parts" class="view" hidden>
-  <div class="band clay"><h1>Parts and budget</h1><div id="partsMoney"></div></div>
-  <div class="band">
-    <p>Prices are rough guesses to start you off, not quotes. Replace each one with what you find, and mark anything you already own as “Have it”.</p>
-    <div class="chips" id="partFilter"></div>
-    <div id="partList"></div>
-    <form class="fields add" id="addPart">
-      <label>Add a part<input id="np-name" maxlength="80" required placeholder="Part name" autocomplete="off"></label>
-      <label>Price, $<input id="np-price" type="number" inputmode="decimal" min="0" step="0.01"></label>
-      <button class="btn">Add part</button>
-    </form>
-  </div>
-</section>
-
 <!-- Notebook -->
-<section id="v-notebook" class="view" hidden>
-  <div class="band clay"><h1>Build notebook</h1>
+<section id="v-log" class="view" hidden>
+  <div class="band clay"><h1>Build log</h1>
     <form id="entry" class="entry">
       <div class="seg" id="typeSeg" role="group" aria-label="Entry type"></div>
       <label>Title<input id="n-title" maxlength="100" required autocomplete="off" placeholder="What did you do?"></label>
@@ -283,7 +260,7 @@
     </form>
   </div>
   <div class="band">
-    <label class="search">Search the notebook<input id="q" type="search" autocomplete="off"></label>
+    <label class="search">Search the log<input id="q" type="search" autocomplete="off"></label>
     <div class="chips scroll" id="logFilter"></div>
     <div id="log"></div>
   </div>
@@ -308,14 +285,18 @@
       <li><a href="https://www.competitionx.com/rc-quick-setup-guide/">CompetitionX quick setup guide</a>: what each adjustment does</li>
       <li><a href="https://www.rccaraction.com/?p=284361">RC Car Action, How hot is too hot?</a>: motor temperature limit</li>
       <li><a href="https://traxxas.com/articles/How-do-I-calculate-my-gear-ratio">Traxxas gear ratio guide</a>: the overall ratio formula</li>
+      <li><a href="https://www.amainhobbies.com/">AMain Hobbies</a> and <a href="https://www.hobbywingdirect.com/">Hobbywing</a>: example prices and electrical specs, seen October to December 2026</li>
       <li><a href="https://devilsu.github.io/cool_stuff/tarmo5">A Tarmo5 build log</a>: lessons from a fully printed car</li>
     </ul>
-    <p class="hint">Sources do not always agree on handling advice. Where they differ, this guide uses the usual rule that a softer end grips more. Dimensions, prices and power draw are general starting points, so check them against your own parts.</p></div>
+    <p class="hint">Sources do not always agree on handling advice. Where they differ, this guide uses the usual rule that a softer end grips more. Compatibility checks use the main published numbers and typical sizes. Dimensions, prices and power draw are general starting points, so check them against your own parts.</p></div>
 </section>
 </main>
-<footer class="band foot"><p>A personal build guide. Follow the manuals that come with your battery, charger and speed controller.</p></footer>
+<footer class="band foot"><p>A personal build guide, not linked to any brand or shop. Follow the manuals that come with your battery, charger and speed controller.</p></footer>
 <div id="toast" role="status"></div>
 <script src="data.js"></script>
+<script src="library.js"></script>
+<script src="fit.js"></script>
+<script src="art.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

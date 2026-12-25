@@ -3,12 +3,12 @@
 
 const STAGES = [
   { id: 'plan', name: 'Design', steps: [
-    ['p1', 'Pick your route and your surface', 'Decide where you will drive first: loose dirt, short grass, a car park or a prepared track. Then choose kit, hybrid or fully printed from the Design page.', 'You can say in one sentence what the car is for.'],
-    ['p2', 'Lock the big dimensions', 'Write down wheelbase, track width, ride height and tire diameter. Everything else has to fit inside those four numbers.', 'The numbers are saved on your setup sheet or in the notebook.'],
+    ['p1', 'Pick your route and your surface', 'Decide where you will drive first: loose dirt, short grass, a car park or a prepared track. Then compare car types and starter builds on the Explore page.', 'You can say in one sentence what the car is for.'],
+    ['p2', 'Lock the big dimensions', 'Write down wheelbase, width, ride height and tire diameter. Everything else has to fit inside those four numbers.', 'The numbers are saved on your setup sheet or in the notebook.'],
     ['p3', 'Choose the donor parts before drawing', 'Pick the gearbox, arms, hubs and shocks first, then draw the chassis to fit them. Designing the plate first is the usual reason a scratch build stalls.', 'You have a hole pattern or drawing for each donor part.'],
     ['p4', 'Lay out the heavy parts', 'Cut cardboard blocks the size of the battery, motor, speed controller and servo. Slide them around on a paper chassis until left and right balance and no wire has to cross a gear.', 'The paper chassis balances on a ruler laid along its centerline.'],
     ['p5', 'Draw the chassis plate', 'Draw it full size in CAD or on graph paper. Add the motor slot, battery strap slots, servo mount and screw holes. Print it at 100% and check it against the real parts.', 'Every donor part sits over its holes on the paper print.'],
-    ['p6', 'Order the parts', 'Work down the Parts page. Order bearings, screws and connectors with the big items, because these small parts are what stops a build on a Sunday.', 'Every part on the list is marked ordered or have.'],
+    ['p6', 'Order the parts', 'Work through the empty slots on your In my car page. Order bearings, screws and connectors with the big items, because a missing small part stops the whole build.', 'Every slot is marked ordered, have or fitted.'],
   ]},
   { id: 'chassis', name: 'Chassis', steps: [
     ['c1', 'Cut the plate', 'Tape the paper template to the sheet, center-punch every hole, drill, then cut the outline. Carbon fiber and G10 dust is harmful: cut it wet, wear a respirator and gloves, and clean up with a damp cloth.', 'Edges are sanded smooth and the plate lies flat on glass.'],
@@ -52,40 +52,10 @@ const STAGES = [
   ]},
 ];
 
-// group, id, name, rough price in US dollars, what to look for
-const PARTS = [
-  ['Chassis', 'plate', 'Chassis plate, 3 mm', 25, 'G10, carbon fiber or 6061 aluminum sheet'],
-  ['Chassis', 'stand', 'Standoffs and top deck', 12, 'M3 thread'],
-  ['Chassis', 'bumper', 'Front bumper and battery strap', 10, ''],
-  ['Drivetrain', 'gearbox', 'Rear gearbox with differential', 35, 'Buy one with spare parts available'],
-  ['Drivetrain', 'shafts', 'Driveshafts, pair', 18, 'Length must suit your gearbox and arms'],
-  ['Drivetrain', 'gears', 'Spur gear and two or three pinions', 15, 'All the same pitch, such as 48P'],
-  ['Drivetrain', 'bearings', 'Sealed bearing set', 12, 'Sizes come from the donor manual'],
-  ['Suspension', 'arms', 'Arms, hubs and shock towers', 35, 'Same donor model as the gearbox'],
-  ['Suspension', 'shocks', 'Oil-filled shocks, set of four', 30, 'With spare springs if possible'],
-  ['Suspension', 'links', 'Turnbuckles and ball ends', 12, 'Left and right threads'],
-  ['Electronics', 'motor', 'Brushless motor, 3650 size', 35, 'About 3,300 KV for 2S'],
-  ['Electronics', 'esc', 'Speed controller, 60 A class', 40, 'Must have a LiPo cutoff'],
-  ['Electronics', 'servo', 'Metal-gear steering servo', 22, 'Standard size'],
-  ['Electronics', 'radio', 'Transmitter and receiver, 2.4 GHz', 50, 'With adjustable end points and failsafe'],
-  ['Electronics', 'lipo', '2S LiPo, 5,000 mAh hard case', 35, 'Same plug as your speed controller'],
-  ['Electronics', 'charger', 'Balance charger', 45, 'With a storage charge mode'],
-  ['Electronics', 'bag', 'LiPo charging bag', 10, ''],
-  ['Electronics', 'wire', 'Plugs, silicone wire and heat-shrink', 15, 'XT60 or matching plug, 12 AWG'],
-  ['Wheels and body', 'wheels', 'Wheels and tires, set of four', 30, '12 mm hex, tread for your surface'],
-  ['Wheels and body', 'shell', 'Body shell, wing and paint', 35, 'Polycarbonate paint'],
-  ['Hardware', 'screws', 'M3 screw, nut and washer kit', 15, 'Steel, hex socket'],
-  ['Hardware', 'fluids', 'Threadlocker, grease, shock and diff oil', 20, 'Medium strength threadlocker'],
-  ['Tools', 'drivers', 'Hex drivers 1.5, 2.0, 2.5 mm and nut drivers', 25, 'Good tips save stripped screws'],
-  ['Tools', 'iron', 'Soldering iron, 60 W or more', 35, 'Wide chisel tip'],
-  ['Tools', 'meter', 'Multimeter', 15, ''],
-  ['Tools', 'temp', 'Infrared thermometer', 20, ''],
-  ['Tools', 'caliper', 'Digital caliper', 15, ''],
-];
 
 const CAR_PARTS = {
   motor: ['Motor', 'Turns battery power into rotation. KV is how many rpm it makes for each volt with no load. Higher KV is faster but runs hotter.', 'calc', 'Work out your gearing'],
-  battery: ['Battery', 'The heaviest single part, so its position changes how the car handles. A 2S pack is plenty for a first car.', 'drive', 'Read the battery rules'],
+  battery: ['Battery', 'The heaviest single part, so its position changes how the car handles. Its cell count sets the voltage every other part must handle.', 'drive', 'Read the battery rules'],
   esc: ['Speed controller', 'Takes the throttle signal from the receiver and feeds the motor. It also powers the receiver and servo.', 'wire', 'See the wiring'],
   servo: ['Steering servo', 'Moves the front wheels. It should stop just before the steering reaches its limit, or it will overheat.', 'wire', 'See the wiring'],
   shock: ['Shocks', 'The spring holds the car up and the oil controls how fast it moves. Change one of them at a time.', 'tune', 'Tune the suspension'],
@@ -149,15 +119,7 @@ const SYMPTOMS = [
     ['Let it cool', 'The controller cuts power when it overheats. Find out why before the next run.']]],
 ];
 
-// setup sheet: id, name, front baseline, rear baseline
-const SETUP = [
-  ['ride', 'Ride height, mm', '28 to 32', '30 to 35'],
-  ['camber', 'Camber, degrees', '−2 to −3', '−2 to −3.5'],
-  ['toe', 'Toe, degrees', '0 to 2 out', '1 to 4 in'],
-  ['oil', 'Shock oil, wt', '30 to 40', '30 to 40'],
-  ['spring', 'Spring', 'kit medium', 'kit medium'],
-  ['tires', 'Tires', 'suit surface', 'suit surface'],
-];
+const SETUP = [['ride', 'Ride height, mm'], ['camber', 'Camber, degrees'], ['toe', 'Toe, degrees'], ['oil', 'Shock oil, wt'], ['spring', 'Spring'], ['tires', 'Tires']];
 
 const PRERUN = [
   'Battery is undamaged, not puffy, and strapped down',
@@ -205,3 +167,14 @@ const GLOSSARY = [
   ['Turnbuckle', 'A link with left and right threads, adjusted without taking it off.'],
   ['Wheelbase', 'Distance between the front and rear axles.'],
 ];
+
+// Steps a route does not need, and the parts each step uses.
+const SKIP = {
+  kit: ['p3', 'p5', 'c1', 'c2'], own: [], print: ['c1', 'c2'],
+  rtr: ['p2', 'p3', 'p4', 'p5', 'c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3', 'd4', 'd5', 's1', 's2', 's3', 's4', 's5', 'e1', 'e2', 'e3', 'e4', 'e6', 'e8'],
+};
+const USES = {
+  p3: ['gearbox', 'arms', 'shocks'], p4: ['battery', 'motor', 'esc', 'servo'], c1: ['plate'], c3: ['platform'], c4: ['battery'], d1: ['gearbox', 'platform'], d2: ['gearbox', 'bearings'], d4: ['shafts'], d5: ['motor', 'pinion'], d6: ['pinion'],
+  s1: ['arms'], s2: ['shocks'], s3: ['shocks'], s4: ['servo'], s6: ['tires'], e1: ['esc', 'battery'], e2: ['esc', 'radio'], e3: ['esc', 'servo', 'radio'], e4: ['esc'], e5: ['radio', 'gyro'], e6: ['esc', 'radio'], e7: ['servo', 'radio'],
+  r1: ['motor', 'pinion'], r2: ['radio'], r4: ['battery', 'charger', 'body'], r5: ['motor'],
+};

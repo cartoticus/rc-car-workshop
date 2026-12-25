@@ -4,23 +4,43 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const KEY = 'rc-car-workshop';
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
 const showDate = s => new Date(s + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const cash = n => '$' + Math.round(n).toLocaleString();
+const cash = n => '$' + (n % 1 ? n.toFixed(2) : n.toLocaleString());
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const lower = s => s.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
 
 /* ---------- saved data ---------- */
+const TYPES = { build: 'Build', run: 'Run', setup: 'Setup change', repair: 'Repair', idea: 'Idea' };
+const STATUS = { need: 'Need it', ordered: 'Ordered', have: 'Have it', fitted: 'Fitted' };
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
-const fresh = () => ({ v: 1, car: {}, done: {}, parts: PARTS.map(p => ({ id: p[1], group: p[0], name: p[2], price: p[3], note: p[4], status: 'need' })), log: [], setup: {}, checks: {}, pack: {}, draft: {},
-  calc: { 'g-kv': 3300, 'g-cells': 2, 'g-pinion': 21, 'g-spur': 81, 'g-internal': 2.6, 'g-tire': 85, 'b-mah': 5000, 'b-c': 50, 'b-amps': 20, 'b-rate': 1, 's-real': 2800, 's-scale': 10 } });
+const LIB = Object.fromEntries(LIBRARY.map(i => [i.id, i]));
+const fresh = () => ({ v: 2, builds: [], active: '', custom: [], log: [], checks: {}, pack: {}, draft: {},
+  calc: { 'g-kv': 3600, 'g-cells': 2, 'g-pinion': 21, 'g-spur': 81, 'g-internal': 2.6, 'g-tire': 85, 'b-mah': 5000, 'b-c': 50, 'b-amps': 20, 'b-rate': 1, 's-real': 4500, 's-scale': 10 } });
+const newBuild = (type, size, name) => ({ id: uid(), name: name || CARS[type].name, type, size, slots: {}, done: {}, tasks: [], setup: {}, budget: 0, oil: [] });
 // Accept only the shapes this page knows, so a damaged backup cannot break it.
 function clean(o) {
   const f = fresh(); if (!isObj(o)) return f;
-  for (const k of ['car', 'done', 'setup', 'checks', 'pack', 'draft']) if (isObj(o[k])) f[k] = o[k];
+  for (const k of ['checks', 'pack', 'draft']) if (isObj(o[k])) f[k] = o[k];
   if (isObj(o.calc)) Object.assign(f.calc, o.calc);
-  if (Array.isArray(o.parts)) f.parts = o.parts.filter(isObj).map(p => ({ id: String(p.id || uid()), group: String(p.group || 'Added'), name: String(p.name || ''), note: String(p.note || ''), price: +p.price || 0, status: ['need', 'ordered', 'have'].includes(p.status) ? p.status : 'need' }));
+  if (Array.isArray(o.custom)) f.custom = o.custom.filter(c => isObj(c) && CATS[c.cat] && typeof c.id === 'string').map(c => { const n = { id: c.id, cat: c.cat, own: true, name: String(c.name || 'My part'), sub: 'Added by you', price: [+c.price?.[0] || 0, +c.price?.[0] || 0] }; if (/^https?:\/\//.test(c.url || '')) n.url = c.url; for (const s of SPECS[c.cat] || []) { const v = c[s[0]]; if (typeof v === 'number' || (typeof v === 'string' && s[2] && s[2].includes(v))) n[s[0]] = v; } return n; });
+  const known = id => LIB[id] || f.custom.some(c => c.id === id);
+  if (Array.isArray(o.builds)) f.builds = o.builds.filter(b => isObj(b) && CARS[b.type]).map(b => ({ ...newBuild(b.type, CARS[b.type].sizes.includes(b.size) ? b.size : CARS[b.type].sizes[0], String(b.name || '')), id: String(b.id || uid()), done: isObj(b.done) ? b.done : {}, setup: isObj(b.setup) ? b.setup : {}, budget: +b.budget || 0, oil: Array.isArray(b.oil) ? b.oil : [],
+    tasks: Array.isArray(b.tasks) ? b.tasks.filter(isObj).map(t => ({ id: String(t.id || uid()), stage: String(t.stage), name: String(t.name || ''), done: !!t.done })) : [],
+    slots: Object.fromEntries(Object.entries(isObj(b.slots) ? b.slots : {}).filter(([, s]) => isObj(s) && known(s.item)).map(([k, s]) => [k, { item: s.item, status: STATUS[s.status] ? s.status : 'need', paid: s.paid === '' || s.paid == null ? '' : +s.paid || 0, note: String(s.note || '') }])) }));
+  f.active = f.builds.some(b => b.id === o.active) ? o.active : f.builds[0]?.id || '';
   if (Array.isArray(o.log)) f.log = o.log.filter(isObj).map(e => ({ ...e, id: String(e.id || uid()), type: TYPES[e.type] ? e.type : 'build', date: /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : today(), photo: /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(e.photo || '') ? e.photo : '' }));
   return f;
 }
-const TYPES = { build: 'Build', run: 'Run', setup: 'Setup change', repair: 'Repair', idea: 'Idea' };
+// Facts a person can enter for a part that is not in the library. [field, label, choices]
+const PLUGS = ['XT60', 'XT90', 'T-plug', 'EC2', 'EC3', 'EC5', 'Traxxas', 'Tamiya', '5 mm bullets'];
+const SPECS = {
+  platform: [['pitch', 'Spur gear pitch', ['48P', '32P', 'M0.6', 'M1']], ['hex', 'Wheel hex, mm'], ['cellsMax', 'Highest cell count'], ['plug', 'Battery plug', PLUGS]],
+  motor: [['kind', 'Kind', ['brushed', 'brushless']], ['kv', 'KV'], ['turns', 'Turns'], ['cellsMax', 'Highest cell count'], ['shaft', 'Shaft, mm']],
+  esc: [['kind', 'Motor kind', ['brushed', 'brushless']], ['amps', 'Amps'], ['cellsMax', 'Highest cell count'], ['plug', 'Battery plug', PLUGS]],
+  battery: [['cells', 'Cells (S)'], ['mah', 'Capacity, mAh'], ['c', 'C rating'], ['plug', 'Plug', PLUGS], ['chem', 'Chemistry', ['LiPo', 'LiHV', 'NiMH']]],
+  charger: [['cellsMin', 'Lowest cell count'], ['cellsMax', 'Highest cell count'], ['maxA', 'Highest amps'], ['watts', 'Watts']],
+  pinion: [['pitch', 'Pitch', ['48P', '32P', 'M0.6', 'M1']], ['bore', 'Bore, mm'], ['teeth', 'Teeth']],
+  tires: [['hex', 'Wheel hex, mm']], radio: [['channels', 'Channels']],
+};
 let S; try { S = clean(JSON.parse(localStorage.getItem(KEY))); } catch { S = fresh(); }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
@@ -33,87 +53,242 @@ function toast(msg, label, fn) {
   t.className = 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, fn ? 8000 : 3500);
 }
 
+/* ---------- the active build ---------- */
+const build = () => S.builds.find(b => b.id === S.active);
+const itemOf = id => LIB[id] || S.custom.find(c => c.id === id);
+const slotsOf = b => Object.entries(b.slots).map(([key, s]) => ({ key, ...s, it: itemOf(s.item) })).filter(s => s.it);
+const ctxOf = b => Object.fromEntries(slotsOf(b).filter(s => !s.key.startsWith('x:')).map(s => [s.key, s.it]));
+const included = b => { const m = {}; slotsOf(b).forEach(s => (s.it.includes || []).forEach(c => { if (!b.slots[c]) m[c] = s.it.name; })); return m; };
+const routeOf = b => itemOf(b.slots.platform?.item)?.route || 'kit';
+const wanted = b => { const r = routeOf(b), own = r === 'own' || r === 'print'; return Object.keys(CATS).filter(c => !CATS[c][2] && (c !== 'gyro' || b.type === 'drift' || b.slots.gyro) && (!OWN.includes(c) || c === 'shocks' || own || b.slots[c])); };
+const missing = b => { const i = included(b); return wanted(b).filter(c => !b.slots[c] && !i[c]); };
+const guess = it => it.own ? it.price[0] : it.seen && !/set/i.test(it.seen[0]) ? it.seen[1] : (it.price[0] + it.price[1]) / 2;
+const costOf = s => s.paid === '' || s.paid == null ? guess(s.it) : +s.paid;
+// Every check for one item against a build. skip = the slot it would replace.
+function against(it, b, skip = it.cat) {
+  const out = suits(it, b.type, b.size).map(([l, w]) => ({ l, w, with: 'Car type and size' })), ctx = { ...ctxOf(b), [it.cat]: it };
+  slotsOf(b).forEach(s => { if (s.key === skip || s.it.id === it.id) return; (pair(it, s.it, ctx) || []).forEach(([l, w]) => out.push({ l, w, with: s.it.name, id: s.it.id })); });
+  return out;
+}
+function allChecks(b) {
+  const list = slotsOf(b), ctx = ctxOf(b), out = [];
+  list.forEach((s, i) => { suits(s.it, b.type, b.size).forEach(([l, w]) => out.push({ l, w, a: s.it, keys: [s.key] })); list.slice(i + 1).forEach(q => (pair(s.it, q.it, ctx) || []).forEach(([l, w]) => out.push({ l, w, a: s.it, b: q.it, keys: [s.key, q.key] }))); });
+  return out;
+}
+const LEVEL = { ok: 'Fits', check: 'Check', no: 'Won’t fit' }, badge = l => `<span class="badge ${l}">${LEVEL[l]}</span>`;
+const lvl = cs => worst(cs.map(c => [c.l]));
+function addItem(it) {
+  let b = build();
+  if (!b) { if (!it.type) { toast('Pick a car type first, so the part can be checked.'); location.hash = '#explore'; return; } b = newBuild(it.type, it.sizes[0], CARS[it.type].name); S.builds.push(b); S.active = b.id; }
+  const key = CATS[it.cat][2] ? 'x:' + it.id : it.cat, old = b.slots[key], was = [b.type, b.size];
+  if (it.type) { b.type = it.type; b.size = it.sizes[0]; }
+  b.slots[key] = { item: it.id, status: 'need', paid: '', note: '' }; save(); route(true);
+  const changed = it.type && was[0] !== it.type;
+  toast(changed ? `Added. Your car is now a ${lower(CARS[it.type].name)}.` : old ? 'Part replaced.' : `Added to ${b.name}.`, 'Undo', () => { if (old) b.slots[key] = old; else delete b.slots[key]; [b.type, b.size] = was; save(); route(true); });
+}
+function startBuild(p) {
+  const b = newBuild(p.type, p.size, p.name); p.parts.forEach(id => { const it = LIB[id]; b.slots[it.cat] = { item: id, status: 'need', paid: '', note: '' }; });
+  S.builds.push(b); S.active = b.id; save(); toast(`${p.name} loaded. Change any part you like.`); location.hash = '#map';
+}
+const presetCost = p => p.parts.reduce((a, id) => a + guess(LIB[id]), 0);
+
 /* ---------- views ---------- */
-const GUIDE = ['design', 'build', 'wire', 'tune', 'drive', 'reference'];
-const VIEWS = ['home', ...GUIDE, 'calc', 'parts', 'notebook'];
-function route() {
-  const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'home', g = GUIDE.includes(v);
+const GUIDE = { design: 'Design', plan: 'Build', wire: 'Wire', tune: 'Tune', calc: 'Gearing', drive: 'Drive', reference: 'Reference' };
+const MINE = { car: 'In my car', map: 'Build map', plan: 'Build plan', log: 'Log' };
+const VIEWS = ['home', 'explore', 'type', 'library', 'item', 'car', 'map', 'plan', 'log', 'design', 'wire', 'tune', 'calc', 'drive', 'reference'];
+const RENDER = {};
+function route(stay) {
+  stay = stay === true;
+  const h = location.hash.slice(1), [, k, arg] = /^(type|item)-(.+)$/.exec(h) || [];
+  let v = k || (VIEWS.includes(h) && h !== 'type' && h !== 'item' ? h : 'home'); if ((v === 'type' && !CARS[arg]) || (v === 'item' && !itemOf(arg))) v = v === 'type' ? 'explore' : 'library';
+  const grp = MINE[v] ? MINE : GUIDE[v] ? GUIDE : null, tab = grp === MINE ? 'mine' : grp ? 'guide' : v === 'type' ? 'explore' : v === 'item' ? 'library' : v;
   VIEWS.forEach(x => { $('v-' + x).hidden = x !== v; });
-  document.querySelectorAll('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (g ? 'guide' : v)));
-  $('sub').hidden = !g;
-  document.querySelectorAll('.sub a').forEach(a => { const on = a.hash === '#' + v; a.toggleAttribute('aria-current', on); if (on) $('sub').scrollLeft = a.offsetLeft - 90; });
-  if (g) $('guideTab').href = '#' + v;
-  if (v === 'home') home();
-  if (v === 'build') steps();
-  scrollTo(0, 0);
+  document.querySelectorAll('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === tab));
+  $('sub').hidden = !grp;
+  if (grp) { $('sub').innerHTML = Object.entries(grp).map(([id, n]) => `<a href="#${id}"${id === v ? ' aria-current' : ''}>${n}</a>`).join(''); const on = $('sub').querySelector('[aria-current]'); $('sub').scrollLeft = on.offsetLeft - 90; $(grp === MINE ? 'mineTab' : 'guideTab').href = '#' + v; }
+  const y = scrollY; RENDER[v]?.(arg); scrollTo(0, stay ? y : 0);
 }
 const pressed = (box, attr, val) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val));
-const onPick = (box, attr, fn) => box.addEventListener('click', e => { const b = e.target.closest('[data-' + attr + ']'); if (b) fn(b.dataset[attr], b); });
+const onPick = (box, attr, fn) => box.addEventListener('click', e => { const b = e.target.closest('[data-' + attr + ']'); if (b && box.contains(b)) fn(b.dataset[attr], b); });
+const noCar = what => `<div class="band clay"><h1>${what}</h1><p>You have no car yet. Pick a type or load a starter build, and this page fills in.</p><a class="btn dark" href="#explore">Explore cars</a></div>`;
 
-/* ---------- drawing: the car ---------- */
-const spring = (x1, y1, x2, y2, n = 7, w = 15) => { // zigzag coil between two points
-  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), nx = -dy / L * w, ny = dx / L * w; let d = '';
-  for (let i = 0; i <= n * 2; i++) { const t = i / (n * 2), s = i % 2 ? 1 : -1; d += (i ? 'L' : 'M') + (x1 + dx * t + nx * s).toFixed(1) + ' ' + (y1 + dy * t + ny * s).toFixed(1); }
-  return d; };
-const wheel = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#171412"/><circle class="hl" cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#171412" stroke-width="11" stroke-dasharray="13 8"/>
-  <circle cx="${x}" cy="${y}" r="${r - 12}" fill="#2c2723"/><circle cx="${x}" cy="${y}" r="${r * .6}" fill="#f3f0ec"/><path d="M${x - r * .6} ${y}A${r * .6} ${r * .6} 0 0 0 ${x + r * .6} ${y}A${r * .6} ${r * .46} 0 0 1 ${x - r * .6} ${y}" fill="#cfc8c1"/>
-  ${[0, 60, 120, 180, 240, 300].map(a => `<path d="M${x - 5} ${y - 16}L${x - 11} ${y - r * .5}Q${x} ${y - r * .57} ${x + 11} ${y - r * .5}L${x + 5} ${y - 16}z" fill="#171412" transform="rotate(${a} ${x} ${y})"/>`).join('')}
-  <circle cx="${x}" cy="${y}" r="13" fill="#1670c4"/><circle cx="${x}" cy="${y}" r="6" fill="#0b3f70"/>`;
-const shock = (x1, y1, x2, y2) => { const mx = x1 + (x2 - x1) * .42, my = y1 + (y2 - y1) * .42;
-  return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#ddd6cf" stroke-width="7"/><path d="M${x1} ${y1}L${mx} ${my}" stroke="#171412" stroke-width="27" stroke-linecap="round" class="hl"/><path d="M${x1} ${y1}L${mx} ${my}" stroke="#e5a01a" stroke-width="21" stroke-linecap="round"/><path d="M${x1 - 4} ${y1}L${mx - 4} ${my}" stroke="#ffd36a" stroke-width="5" stroke-linecap="round"/>
-  <path d="${spring(x1 + (x2 - x1) * .3, y1 + (y2 - y1) * .3, x1 + (x2 - x1) * .92, y1 + (y2 - y1) * .92)}" fill="none" stroke="#171412" stroke-width="10" stroke-linejoin="round"/><path d="${spring(x1 + (x2 - x1) * .3, y1 + (y2 - y1) * .3, x1 + (x2 - x1) * .92, y1 + (y2 - y1) * .92)}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="${x1}" cy="${y1}" r="8" fill="#1670c4"/><circle cx="${x2}" cy="${y2}" r="8" fill="#1670c4"/>`; };
-const g = (p, s) => `<g data-p="${p}" tabindex="0" role="button" aria-label="${CAR_PARTS[p][0]}">${s}</g>`;
-$('car').innerHTML = `
-  <path d="M0 384Q200 372 420 382T900 376V420H0z" fill="#7d2706"/><ellipse cx="450" cy="392" rx="390" ry="13" fill="#4f1803"/>
-  <path d="M40 408l16-7 14 8zM322 412l11-6 13 7zM812 404l18-8 15 9zM560 414l9-5 8 5z" fill="#c9602f"/>
-  ${g('wing', '<path d="M206 214L150 122M226 206L176 118" stroke="#171412" stroke-width="9"/><path class="hl" d="M62 116Q130 128 214 92L208 78Q128 106 60 92z" fill="#f3f0ec" stroke="#171412" stroke-width="4"/><path d="M50 74L86 78L92 138L56 134z" fill="#1670c4" stroke="#171412" stroke-width="4"/>')}
-  ${g('chassis', '<path class="hl" d="M206 300H640L742 268L748 280L648 320H206z" fill="#26211d" stroke="#171412" stroke-width="3"/><path d="M208 303H640L740 271" fill="none" stroke="#85796f" stroke-width="3"/><path d="M744 262L806 252Q824 262 816 288L752 288z" fill="#171412"/><path d="M760 266L804 260" stroke="#5c524b" stroke-width="4"/><path d="M640 300L656 146L676 142L684 292z" fill="#26211d"/><path d="M642 292L657 150" stroke="#85796f" stroke-width="3"/>')}
-  ${g('gearbox', '<path d="M204 300L222 142L246 136L262 300z" fill="#26211d"/><path class="hl" d="M192 300V252Q196 224 230 222H262Q290 226 292 262V300z" fill="#4a423c" stroke="#171412" stroke-width="4"/><path d="M200 252Q206 232 232 231H258" fill="none" stroke="#a3978d" stroke-width="4"/><circle cx="252" cy="270" r="31" fill="#f3f0ec" stroke="#171412" stroke-width="6" stroke-dasharray="6 4"/><circle cx="252" cy="270" r="9" fill="#171412"/>')}
-  ${g('motor', '<rect class="hl" x="296" y="232" width="84" height="66" rx="9" fill="#1670c4" stroke="#171412" stroke-width="4"/><path d="M298 280H378V288Q378 296 370 296H306Q298 296 298 288z" fill="#0b4a85"/><path d="M314 236V294M328 236V294M342 236V294M356 236V294" stroke="#0b4a85" stroke-width="4"/><path d="M302 241H374" stroke="#8ccaff" stroke-width="5" stroke-linecap="round"/><rect x="282" y="258" width="16" height="13" fill="#ddd6cf"/>')}
-  <path d="M368 234C392 176 470 176 528 232M362 234C388 160 482 160 540 232" fill="none" stroke="#171412" stroke-width="7"/><path d="M374 236C400 192 460 192 518 234" fill="none" stroke="#e5a01a" stroke-width="6"/>
-  ${g('battery', '<rect class="hl" x="388" y="238" width="122" height="60" rx="5" fill="#171412" stroke="#171412" stroke-width="4"/><rect x="394" y="252" width="110" height="30" fill="#f3f0ec"/><text x="449" y="275" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="25" fill="#171412">2S 7.4 V</text><path d="M394 243H502" stroke="#5c524b" stroke-width="4"/><path d="M424 236V300M474 236V300" stroke="#c2410f" stroke-width="7"/>')}
-  ${g('esc', '<rect class="hl" x="518" y="244" width="58" height="54" rx="4" fill="#3a332e" stroke="#171412" stroke-width="4"/><path d="M524 232H570V250H524z" fill="#171412"/><path d="M530 236V248M539 236V248M548 236V248M557 236V248M565 236V248" stroke="#a3978d" stroke-width="4"/><rect x="526" y="262" width="42" height="18" fill="#1670c4"/><path d="M518 290C508 306 500 298 508 284" fill="none" stroke="#e3271b" stroke-width="7"/>')}
-  ${g('servo', '<rect class="hl" x="584" y="252" width="54" height="46" rx="4" fill="#171412" stroke="#171412" stroke-width="4"/><path d="M584 262H638" stroke="#e5a01a" stroke-width="5"/><circle cx="624" cy="250" r="9" fill="#ddd6cf"/><path d="M624 250L700 292" stroke="#ddd6cf" stroke-width="7" stroke-linecap="round"/>')}
-  <path d="M548 232L566 96" stroke="#f3f0ec" stroke-width="4"/>
-  ${g('tire', wheel(170, 298, 84) + wheel(740, 302, 80))}
-  ${g('shock', shock(238, 146, 280, 284) + shock(668, 150, 634, 286))}`;
+/* ---------- explore ---------- */
+let surf = 'all';
+$('surf').innerHTML = [['all', 'Anywhere'], ...Object.entries(SURFACES)].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
+onPick($('surf'), 'k', k => { surf = k; RENDER.explore(); });
+const carPic = t => `<svg class="pic" viewBox="0 0 300 160" role="img" aria-label="Drawing of a ${lower(CARS[t].name)}">${carBody(t)}</svg>`;
+const cheapest = t => { const c = BUILDS.filter(b => b.type === t).map(presetCost); return c.length ? Math.min(...c) : 0; };
+RENDER.explore = () => {
+  pressed($('surf'), 'k', surf);
+  $('types').innerHTML = Object.entries(CARS).filter(([, c]) => surf === 'all' || c.surface.includes(surf)).map(([k, c]) => `<a class="card" href="#type-${k}">${carPic(k)}<div><h3>${c.name}</h3><p>${c.use}</p><p class="hint">${c.level}. ${c.sizes.map(s => SIZES[s][0]).join(', ')}. From about ${cash(Math.round(cheapest(k) / 10) * 10)} complete.</p></div></a>`).join('');
+  const top = Math.max(...BUILDS.map(presetCost));
+  $('starters').innerHTML = [...BUILDS].sort((a, b) => presetCost(a) - presetCost(b)).map(p => `<div class="starter"><div><b>${p.name}</b><small>${CARS[p.type].name}, ${SIZES[p.size][0]}. ${p.why}</small></div><div class="costbar"><i style="width:${presetCost(p) / top * 100}%"></i><span>${cash(Math.round(presetCost(p)))}</span></div><button class="btn ghost" data-start="${p.id}">Load</button></div>`).join('');
+};
+onPick(document.body, 'start', id => startBuild(BUILDS.find(b => b.id === id)));
+RENDER.type = t => {
+  const c = CARS[t], dots = n => `<span class="dots" role="img" aria-label="${n} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+  $('v-type').innerHTML = `<div class="band clay split"><div><a class="back" href="#explore">All car types</a><h1>${c.name}</h1><p>${c.use}</p></div>${carPic(t)}</div>
+  <div class="band"><div class="cols"><div><h2>Good</h2><ul>${c.pros.map(x => `<li>${x}</li>`).join('')}</ul></div><div><h2>Not so good</h2><ul>${c.cons.map(x => `<li>${x}</li>`).join('')}</ul></div>
+  <div><h2>At a glance</h2><table class="kv"><tbody><tr><th>Surfaces</th><td>${c.surface.map(s => SURFACES[s]).join(', ')}</td></tr><tr><th>Sizes</th><td>${c.sizes.map(s => SIZES[s][1]).join(', ')}</td></tr><tr><th>Drive</th><td>${c.drive}</td></tr><tr><th>Difficulty</th><td>${c.level}</td></tr><tr><th>Speed</th><td>${dots(c.speed)}</td></tr></tbody></table></div></div></div>
+  <div class="band soft"><h2>Starter builds</h2>${BUILDS.filter(b => b.type === t).map(p => `<article class="preset"><div><h3>${p.name}, about ${cash(Math.round(presetCost(p)))}</h3><p>${p.why}</p><div class="thumbs">${p.parts.map(id => `<a href="#item-${id}" title="${esc(LIB[id].name)}">${pic(LIB[id], LIB[id].name)}<span>${CATS[LIB[id].cat][0]}</span></a>`).join('')}</div></div><button class="btn" data-start="${p.id}">Load this build</button></article>`).join('')}</div>
+  <div class="band"><h2>Start from nothing</h2><p>Open an empty ${lower(c.name)} and choose every part yourself. The library shows what fits as you go.</p><div class="row">${c.sizes.map(s => `<button class="btn ghost" data-empty="${t}:${s}">Empty ${SIZES[s][1]} car</button>`).join('')}</div></div>`;
+};
+onPick($('v-type'), 'empty', v => { const [t, s] = v.split(':'), b = newBuild(t, s); S.builds.push(b); S.active = b.id; save(); location.hash = '#car'; });
+
+/* ---------- library ---------- */
+let cat = 'all', fitOnly = false;
+$('cats').innerHTML = [['all', ['All']], ...Object.entries(CATS)].map(([k, n]) => `<button data-k="${k}">${n[0]}</button>`).join('');
+onPick($('cats'), 'k', k => { cat = k; RENDER.library(); }); $('lq').addEventListener('input', () => RENDER.library());
+$('fitTick').addEventListener('change', e => { fitOnly = e.target.checked; RENDER.library(); });
+const range = it => it.own ? cash(it.price[0]) : it.price[1] ? `about ${it.price[0] === it.price[1] ? cash(it.price[0]) : cash(it.price[0]) + ' to ' + cash(it.price[1])}` : 'cost is in its parts';
+const itemCard = (it, b) => { const l = b && lvl(against(it, b)), k = b && Object.values(b.slots).some(s => s.item === it.id); return `<a class="card" href="#item-${esc(it.id)}">${pic(it)}<div><h3>${esc(it.name)}</h3><p>${esc(it.sub || '')}</p><p class="hint">${range(it).replace(/^a/, 'A').replace(/^c/, 'C')}</p>${b ? `<p>${k ? '<span class="badge in">In my car</span> ' : ''}${CATS[it.cat][2] ? '' : badge(l)}</p>` : ''}</div></a>`; };
+RENDER.library = () => {
+  const b = build(), q = $('lq').value.trim().toLowerCase(); pressed($('cats'), 'k', cat); $('fitTickBox').hidden = !b; $('fitTick').checked = fitOnly; if (b) $('fitTickText').textContent = `Hide parts that won’t fit ${b.name}`;
+  $('catHint').textContent = cat === 'all' ? '' : CATS[cat][1];
+  const list = [...LIBRARY, ...S.custom].filter(i => (cat === 'all' || i.cat === cat) && (!q || [i.name, i.sub, i.use, CATS[i.cat][0], i.kind, i.plug, i.pitch].join(' ').toLowerCase().includes(q)) && (!b || !fitOnly || lvl(against(i, b)) !== 'no'));
+  $('items').innerHTML = list.map(i => itemCard(i, b)).join('') || '<p>Nothing matches. Clear the search, pick another category or show parts that won’t fit.</p>';
+};
+const openCat = c => { cat = c; fitOnly = true; $('lq').value = ''; location.hash = '#library'; };
+onPick(document.body, 'cat', openCat);
+
+/* ---------- item page ---------- */
+const FACT = { kind: ['Kind', v => v[0].toUpperCase() + v.slice(1)], kv: ['KV', v => v.toLocaleString()], turns: ['Turns', v => v], amps: ['Current', v => v + ' A'], cells: ['Cells', (v, i) => i.chem === 'NiMH' ? '6 NiMH, 7.2 V' : `${v}S, ${volts(i)} V`], cellsMax: ['Cell range', (v, i) => (i.cellsMin ? i.cellsMin + 'S to ' : 'Up to ') + v + 'S'], mah: ['Capacity', v => v.toLocaleString() + ' mAh'], c: ['C rating', v => v + 'C claimed'], plug: ['Battery plug', v => v], chem: ['Chemistry', v => v], shaft: ['Shaft', v => v + ' mm'], bore: ['Bore', v => v + ' mm'], pitch: ['Gear pitch', v => v], hex: ['Wheel hex', v => v + ' mm'], bec: ['Servo supply', v => v.join(', ') + ' V'], v: ['Voltage', v => v.join(' to ') + ' V'], channels: ['Channels', v => v], watts: ['Power', v => v + ' W'], maxA: ['Charge current', v => 'Up to ' + v + ' A'], sizes: ['Car size', v => v.map(s => SIZES[s][1]).join(', ')], types: ['Suits', v => v.map(t => CARS[t].name).join(', ')], includes: ['Usually includes', v => v.length ? v.map(c => CATS[c][0].toLowerCase()).join(', ') : 'Nothing else'] };
+function shops(it) {
+  if (it.own) return it.url ? `<li><a href="${esc(it.url)}">Your link</a></li>` : '<li>No link saved.</li>';
+  const q = encodeURIComponent(it.q || (/^(Such as )/.test(it.sub || '') ? it.sub.slice(8) : /^[A-Z]\w+ [A-Z0-9]/.test(it.sub || '') && !/^(Sealed|Such|About|Front|Medium)/.test(it.sub) ? it.sub.split(',')[0] : it.name.split(',').slice(0, 2).join('')) + (['tools', 'plate'].includes(it.cat) ? '' : ' RC car')), l = [];
+  const s = SHOP[it.seen?.[3]] || SHOP[it.shop]; if (s) l.push([s[0], s[1], 'hobby shop']);
+  l.push(['https://www.amazon.com/s?k=' + q, 'Search Amazon', 'fast delivery, mixed sellers'], ['https://www.ebay.com/sch/i.html?_nkw=' + q, 'Search eBay', 'used cars and donor parts'], ...(it.links || []).map(x => [...x, '']));
+  return l.map(([u, n, w]) => `<li><a href="${u}">${n}</a>${w ? ', ' + w : ''}</li>`).join('');
+}
+const checkList = cs => `<ul class="checksOut">${[...cs].sort((a, b) => 'no check ok'.indexOf(a.l) - 'no check ok'.indexOf(b.l)).map(c => `<li>${badge(c.l)}<span><b>${esc(c.with)}</b>${c.w}</span></li>`).join('')}</ul>`;
+RENDER.item = id => {
+  const it = itemOf(id), b = build(), cs = b ? against(it, b) : [], inCar = b && slotsOf(b).find(s => s.it.id === id), taken = b && !CATS[it.cat][2] && b.slots[it.cat] && !inCar && itemOf(b.slots[it.cat].item);
+  const facts = Object.entries(FACT).filter(([k]) => it[k] != null).map(([k, [n, f]]) => `<tr><th>${n}</th><td>${esc(f(it[k], it))}</td></tr>`).join('');
+  const groups = Object.keys(CATS).filter(c => c !== it.cat && (PAIRS[it.cat + '|' + c] || PAIRS[c + '|' + it.cat]) && !(it.includes || []).includes(c)).map(c => { const all = LIBRARY.filter(o => o.cat === c).map(o => { const sz = it.sizes && o.sizes && !it.sizes.some(s => o.sizes.includes(s)) ? [['no', `Made for ${o.sizes.map(s => SIZES[s][1]).join(' and ')} cars.`]] : [], ty = o.type || it.type ? suits(o.type ? it : o, o.type || it.type) : [], r = [...sz, ...ty, ...(pair(it, o, { [it.cat]: it, [o.cat]: o }) || [])]; return { o, r, l: worst(r) }; }); return { c, yes: all.filter(x => x.l !== 'no'), no: all.filter(x => x.l === 'no') }; }).filter(g => g.yes.length + g.no.length);
+  $('v-item').innerHTML = `<div class="band clay split"><div><a class="back" href="#library">Parts library</a><h1>${esc(it.name)}</h1><p>${esc(it.sub || '')}</p><p class="price">${range(it).replace(/^a/, 'A').replace(/^c/, 'C')}</p>
+    ${it.seen ? `<p class="seen">Seen: ${it.seen[0]}, ${cash(it.seen[1])}, ${it.seen[2]}. Prices change, so check before you buy.</p>` : it.own ? '' : '<p class="seen">This range is an estimate, not a quote.</p>'}
+    ${inCar ? `<div class="row"><a class="btn dark" href="#car">In my car: ${STATUS[inCar.status].toLowerCase()}</a><button class="btn ghost" data-drop="${esc(inCar.key)}">Remove</button></div>` : `<button class="btn dark" data-add="${esc(id)}">${taken ? `Replace ${esc(taken.name)}` : b ? `Add to ${esc(b.name)}` : 'Add to my car'}</button>`}</div>
+    <div class="photo">${pic(it, esc(it.name))}</div></div>
+  <div class="band">${it.own ? '' : `<div class="cols"><div><h2>Use it for</h2><p>${it.use}</p>${it.tip ? `<p class="test">${it.tip}</p>` : ''}</div><div><h2>Pros</h2><ul>${it.pros.map(x => `<li>${x}</li>`).join('')}</ul></div><div><h2>Cons</h2><ul>${it.cons.map(x => `<li>${x}</li>`).join('')}</ul></div></div>`}
+    <div class="cols"><div><h2>Facts</h2>${facts ? `<table class="kv"><tbody>${facts}</tbody></table>` : '<p>Sizes depend on your car.</p>'}</div><div><h2>Where to buy</h2><ul class="links">${shops(it)}</ul><p class="hint">Your local hobby shop can also match parts by hand.${it.cat === 'motor' || it.cat === 'esc' ? ' Motor and controller sets usually cost less than the two bought apart.' : ''}</p></div></div></div>
+  ${b && !CATS[it.cat][2] ? `<div class="band soft"><h2>With ${esc(b.name)}: ${LEVEL[lvl(cs)].toLowerCase()}</h2>${cs.length ? checkList(cs) : '<p>Nothing in the car conflicts with it yet. Checks appear as you add parts.</p>'}</div>` : ''}
+  ${groups.length ? `<div class="band"><h2>What works with it</h2><p class="hint">Checked one pair at a time. “Check” means a plug, measurement or manual needs a look.</p>${groups.map(g => `<details${g.yes.length && ['motor', 'esc', 'battery'].includes(g.c) ? ' open' : ''}><summary>${CATS[g.c][0]}: ${g.yes.length} of ${g.yes.length + g.no.length} work</summary>${checkRows(g.yes)}${g.no.length ? `<p class="hint">Won’t work:</p>${checkRows(g.no)}` : ''}</details>`).join('')}</div>` : ''}`;
+};
+const checkRows = xs => `<ul class="checksOut">${xs.sort((a, b) => (a.l === 'ok' ? 0 : 1) - (b.l === 'ok' ? 0 : 1)).map(({ o, r, l }) => `<li>${badge(l)}<span><a href="#item-${o.id}">${o.name}</a>${(r.filter(x => x[0] === l)).map(x => x[1]).join(' ')}</span></li>`).join('')}</ul>`;
+onPick(document.body, 'add', id => addItem(itemOf(id)));
+onPick(document.body, 'drop', key => { const b = build(), s = b.slots[key]; delete b.slots[key]; save(); route(true); toast('Removed from the car.', 'Undo', () => { b.slots[key] = s; save(); route(true); }); });
+
+/* ---------- my car ---------- */
+const statusPick = (key, s) => `<select id="st-${esc(key)}" data-status="${esc(key)}" aria-label="Status of ${esc(s.it.name)}">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}"${k === s.status ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+function moneyHTML(b) {
+  const all = slotsOf(b), total = all.reduce((a, s) => a + costOf(s), 0), got = all.filter(s => s.status !== 'need').reduce((a, s) => a + costOf(s), 0), r = Math.round;
+  return `<div class="stat"><b>${cash(r(got))}</b>bought so far, of about ${cash(r(total))} for the parts chosen</div><div class="meter"><b style="width:${total ? got / total * 100 : 0}%"></b></div>${b.budget ? `<p>${total > b.budget ? `That is ${cash(r(total - b.budget))} over your ${cash(b.budget)} budget.` : `${cash(r(b.budget - total))} of your ${cash(b.budget)} budget is left.`}</p>` : ''}`;
+}
+const issueHTML = (b, cs = allChecks(b)) => { const no = cs.filter(c => c.l === 'no'), ck = cs.filter(c => c.l === 'check'), li = c => ({ ...c, with: c.a.name + (c.b ? ' and ' + c.b.name : '') }); return `<h2>${no.length ? `${no.length} ${no.length === 1 ? 'conflict' : 'conflicts'} to fix` : slotsOf(b).length > 1 ? 'No conflicts found' : 'Compatibility'}</h2>${no.length ? checkList(no.map(li)) : `<p>${slotsOf(b).length > 1 ? 'The chosen parts agree on voltage, motor type, gears and size, as far as the published numbers show.' : 'Add parts and they are checked against each other here.'}</p>`}${ck.length ? `<details><summary>${ck.length} things to check before you buy</summary>${checkList(ck.map(li))}</details>` : ''}`; };
+RENDER.car = () => {
+  const b = build(), v = $('v-car'); if (!b) { v.innerHTML = noCar('What’s in my car'); return; }
+  const inc = included(b), cs = allChecks(b), bad = key => { const m = cs.filter(c => c.keys.includes(key)); return m.length ? worst(m.map(c => [c.l])) : null; };
+  const row = c => { const s = b.slots[c] && slotsOf(b).find(x => x.key === c); const name = (CATS[c] || [])[0];
+    if (!s) return `<div class="slot empty"><div class="hole"></div><div><small>${name}</small><b>${inc[c] ? 'Included' : 'Not chosen'}</b>${inc[c] ? `<small>With ${esc(inc[c])}</small>` : ''}</div><button class="btn ghost" data-cat="${c}">${inc[c] ? 'Upgrade' : 'Choose'}</button></div>`;
+    const l = bad(c); return `<div class="slot"><a href="#item-${esc(s.it.id)}">${pic(s.it)}</a><div><small>${name || CATS[s.it.cat][0]}</small><b><a href="#item-${esc(s.it.id)}">${esc(s.it.name)}</a></b>${l ? badge(l) : ''}</div><div class="ctl">${statusPick(c, s)}<label class="paid">$<input type="number" inputmode="decimal" min="0" step="0.01" id="pd-${esc(c)}" data-paid="${esc(c)}" value="${s.paid}" placeholder="${Math.round(guess(s.it))}" aria-label="Price paid for ${esc(s.it.name)}"></label>${c.startsWith('x:') ? '' : `<button class="lnk" data-cat="${c}">Swap</button>`}<button class="lnk" data-drop="${esc(c)}">Remove</button></div></div>`; };
+  v.innerHTML = `<div class="band clay split"><div><h1>${esc(b.name)}</h1><p>${CARS[b.type].name}, ${SIZES[b.size][1]}</p>${moneyHTML(b)}</div>${carPic(b.type)}</div>
+  <div class="band">${issueHTML(b, cs)}</div>
+  <div class="band soft"><h2>Parts in this car</h2><p>Set a status as each part arrives. Grey prices are estimates: type what you paid over them.</p>${wanted(b).map(row).join('')}
+    <h3 class="gap">Tools and supplies</h3>${slotsOf(b).filter(s => s.key.startsWith('x:')).map(s => row(s.key)).join('') || '<p>None added yet.</p>'}<div class="row"><button class="btn ghost" data-cat="tools">Add tools</button><button class="btn ghost" data-cat="hardware">Add supplies</button></div></div>
+  <div class="band"><h2>Add a part that isn’t in the library</h2><form id="own" class="fields"><label>What is it?<select id="own-cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}">${c[0]}</option>`).join('')}</select></label><label>Name<input id="own-name" required maxlength="80" autocomplete="off"></label><label>Price, $<input id="own-price" type="number" inputmode="decimal" min="0" step="0.01"></label><label>Shop link<input id="own-url" type="url" placeholder="https://" autocomplete="off"></label><div class="specs" id="own-specs"></div><button class="btn">Add to my car</button></form><p class="hint">Fill in the facts you know. The more there are, the better the compatibility check.</p></div>
+  <div class="band soft"><h2>Your builds</h2><form class="fields" id="facts"><label>Name<input id="f-name" maxlength="40" value="${esc(b.name)}" autocomplete="off"></label><label>Budget, $<input id="f-budget" type="number" inputmode="decimal" min="0" value="${b.budget || ''}"></label></form>
+    <div class="list">${S.builds.map(x => `<button data-switch="${esc(x.id)}" aria-pressed="${x.id === b.id}">${esc(x.name)}<small>${CARS[x.type].name}, ${SIZES[x.size][1]}, about ${cash(Math.round(slotsOf(x).reduce((a, s) => a + costOf(s), 0)))}</small></button>`).join('')}</div><div class="row gap"><a class="btn" href="#explore">New build</a><button class="btn ghost" id="copyBuild">Copy this build</button><button class="btn ghost" id="delBuild">Delete this build</button></div></div>`;
+  const specs = () => { $('own-specs').innerHTML = (SPECS[$('own-cat').value] || []).map(([k, n, o]) => `<label>${n}${o ? `<select id="os-${k}"><option value="">Not sure</option>${o.map(x => `<option>${x}</option>`).join('')}</select>` : `<input id="os-${k}" type="number" inputmode="decimal" min="0" step="any">`}</label>`).join(''); }; specs(); $('own-cat').onchange = specs;
+  $('own').onsubmit = e => { e.preventDefault(); const c = $('own-cat').value, p = +$('own-price').value || 0, u = $('own-url').value.trim(), it = { id: 'my-' + uid(), cat: c, own: true, name: $('own-name').value.trim(), sub: 'Added by you', price: [p, p] }; if (!it.name) return; if (/^https?:\/\//.test(u)) it.url = u; (SPECS[c] || []).forEach(([k, , o]) => { const x = $('os-' + k).value; if (x) it[k] = o ? x : +x; }); S.custom.push(it); addItem(it); };
+  $('facts').onsubmit = e => e.preventDefault(); $('facts').onchange = () => { b.name = $('f-name').value.trim() || CARS[b.type].name; b.budget = +$('f-budget').value || 0; save(); route(true); };
+  $('copyBuild').onclick = () => { const n = { ...structuredClone(b), id: uid(), name: (b.name + ' copy').slice(0, 40) }; S.builds.push(n); S.active = n.id; save(); route(); toast('Copied. You are now editing the copy.'); };
+  $('delBuild').onclick = () => { const i = S.builds.indexOf(b); S.builds.splice(i, 1); S.active = S.builds[0]?.id || ''; save(); route(); toast(`${b.name} deleted.`, 'Undo', () => { S.builds.splice(i, 0, b); S.active = b.id; save(); route(); }); };
+};
+onPick($('v-car'), 'switch', id => { S.active = id; save(); route(); });
+document.body.addEventListener('change', e => { const b = build(), d = e.target.dataset; if (d.status && b.slots[d.status]) { b.slots[d.status].status = e.target.value; save(); route(true); $(e.target.id)?.focus({ preventScroll: true }); } if (d.paid && b.slots[d.paid]) { b.slots[d.paid].paid = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); save(); route(true); } });
+
+/* ---------- build map ---------- */
+let node = 'platform';
+RENDER.map = () => {
+  const b = build(), v = $('v-map'); if (!b) { v.innerHTML = noCar('Build map'); return; }
+  const inc = included(b), want = wanted(b), cs = allChecks(b), W = 90, H = 54, pos = {}, short = { platform: 'Kit or chassis', esc: 'Controller', radio: 'Radio', servo: 'Servo', pinion: 'Pinion', gearbox: 'Gearbox', plate: 'Plate', arms: 'Arms', shafts: 'Driveshafts', gyro: 'Gyro', body: 'Body', shocks: 'Shocks' };
+  const seq = [['servo', 'radio'], ['battery', 'esc'], ['pinion', 'motor']]; let y = 46; seq.forEach(([a, c]) => { pos[a] = [76, y]; pos[c] = [194, y]; y += 84; });
+  pos.platform = [76, y, 208]; y += 74; const rest = ['shocks', 'gyro', 'plate', 'gearbox', 'arms', 'shafts', 'bearings'].filter(c => want.includes(c)); rest.forEach((c, i) => { pos[c] = [i % 2 ? 194 : 76, y + Math.floor(i / 2) * 66]; }); y += Math.ceil(rest.length / 2) * 66 + 8;
+  const end = y; pos.charger = [76, end + 26]; pos.body = [194, end + 26]; const full = end + 100;
+  const st = c => b.slots[c] ? b.slots[c].status : inc[c] ? 'inc' : 'none', FILL = { none: 'var(--bg)', need: '#fff', ordered: '#e5a01a', have: '#1670c4', fitted: '#26211d', inc: '#d6cfc9' }, TXT = { none: 'var(--ink)', need: INK, ordered: INK, have: '#fff', fitted: '#fff', inc: INK }, SAY = { none: 'Not chosen', inc: 'Included', ...STATUS };
+  const lev = keys => { const m = cs.filter(c => keys.every(k => c.keys.includes(k)) && c.keys.length >= keys.length); return m.length ? worst(m.map(c => [c.l])) : null; }, isBad = c => cs.some(x => x.l === 'no' && x.keys.includes(c));
+  const mid = c => [pos[c][0] + (pos[c][2] || W) / 2, pos[c][1] + H / 2], LC = { ok: '#fff', check: '#ffcf5c', no: '#171412' };
+  const links = [['servo', 'radio'], ['radio', 'esc'], ['battery', 'esc'], ['esc', 'motor'], ['motor', 'pinion'], ['pinion', 'platform'], ['motor', 'platform'], ['battery', 'charger']].filter(([a, c]) => pos[a] && pos[c] && (a !== 'battery' || c !== 'charger')).map(([a, c]) => { let [x1, y1] = mid(a), [x2, y2] = mid(c); if (y1 !== y2) { x1 = x2 = c === 'platform' ? x1 : x2; } const l = b.slots[a] && b.slots[c] ? lev([a, c]) : null;
+    return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${l ? LC[l] : '#ffffff70'}" stroke-width="${l ? 7 : 4}" ${l === 'check' ? 'stroke-dasharray="8 5"' : l === 'no' ? 'stroke-dasharray="3 5"' : l ? '' : 'stroke-dasharray="2 7"'}/>`; }).join('');
+  const nd = (c, x, yy, w = W, h = H) => { const s = st(c); return `<g data-node="${c}" tabindex="0" role="button" aria-label="${CATS[c][0]}: ${SAY[s]}${isBad(c) ? ', conflict' : ''}" class="${node === c ? 'on' : ''}"><rect x="${x}" y="${yy}" width="${w}" height="${h}" rx="7" fill="${FILL[s]}" stroke="${node === c ? 'var(--blue)' : INK}" stroke-width="${node === c ? 6 : 2.5}" ${s === 'none' ? 'stroke-dasharray="6 4"' : ''}/><text x="${x + w / 2}" y="${yy + h / 2 - 3}" fill="${TXT[s]}" font-weight="700" font-size="14.5">${short[c] || CATS[c][0].replace('Wheels and tires', 'Tires')}</text><text x="${x + w / 2}" y="${yy + h / 2 + 15}" fill="${TXT[s]}" font-size="13">${SAY[s]}</text>${isBad(c) ? `<circle cx="${x + w - 3}" cy="${yy + 3}" r="11" fill="#fff" stroke="${INK}" stroke-width="3"/><text x="${x + w - 3}" y="${yy + 8.5}" font-weight="800" font-size="16" fill="${INK}">!</text>` : ''}</g>`; };
+  const ts = st('tires'), tw = (x, yy) => `<rect x="${x}" y="${yy}" width="42" height="86" rx="10" fill="${INK}" stroke="var(--mute)" stroke-width="1.5"/>${[0, 1, 2, 3, 4, 5].map(i => `<path d="M${x + 6} ${yy + 12 + i * 12.5}h30" stroke="${ts === 'none' ? '#6b615a' : FILL[ts] === '#26211d' ? '#a3978d' : FILL[ts]}" stroke-width="4"/>`).join('')}`;
+  v.innerHTML = `<div class="band"><h1>Build map</h1><p>${esc(b.name)} from above, front at the top. Tap a part to change it.</p>
+   <div class="mapGrid"><svg id="mapSvg" viewBox="0 0 360 ${full}" role="group" aria-label="Map of the parts in the car" font-family="Barlow,sans-serif" text-anchor="middle"><path d="M104 8H256Q272 8 278 24L300 60V${end - 40}L280 ${end}H80L60 ${end - 40}V60L82 24Q88 8 104 8z" fill="var(--clay)" stroke="${INK}" stroke-width="3"/><path d="M48 90H70M290 90H312M48 ${end - 80}H70M290 ${end - 80}H312" stroke="var(--mute)" stroke-width="9"/>
+    <g data-node="tires" tabindex="0" role="button" aria-label="Wheels and tires: ${SAY[ts]}" class="${node === 'tires' ? 'on' : ''}">${tw(8, 46)}${tw(310, 46)}${tw(8, end - 124)}${tw(310, end - 124)}<text x="30" y="150" font-size="13" font-weight="700" fill="var(--ink)">Tires</text></g><g fill="none">${links}</g>
+    ${Object.keys(pos).filter(c => want.includes(c) || inc[c]).map(c => nd(c, pos[c][0], pos[c][1], pos[c][2])).join('')}<text x="180" y="${end + 18}" font-size="13" fill="var(--mute)">Off the car</text></svg>
+   <div><div id="nodeBox"></div><p class="keyrow"><span><i style="background:#fff"></i>Need it</span><span><i style="background:#e5a01a"></i>Ordered</span><span><i style="background:#1670c4"></i>Have it</span><span><i style="background:#26211d"></i>Fitted</span><span><i style="background:#d6cfc9"></i>Included</span></p><p class="hint">Solid lines join parts that match. Dashed yellow lines need a check. Black dotted lines and ! mean a conflict.</p>${issueHTML(b, cs)}</div></div></div>`;
+  const show = () => { if (!want.includes(node) && !b.slots[node]) node = 'platform'; const s = b.slots[node] && slotsOf(b).find(x => x.key === node), mine = cs.filter(c => c.keys.includes(node) && c.l !== 'ok').map(c => ({ ...c, with: c.b ? (c.keys[0] === node ? c.b.name : c.a.name) : 'Car type and size' }));
+    $('nodeBox').innerHTML = `<div class="nodeCard">${s ? `<div class="nodeTop">${pic(s.it)}<div><small>${CATS[node][0]}</small><h3><a href="#item-${esc(s.it.id)}">${esc(s.it.name)}</a></h3></div></div><div class="seg" role="group" aria-label="Status">${Object.entries(STATUS).map(([k, n]) => `<button data-set="${k}" aria-pressed="${k === s.status}">${n}</button>`).join('')}</div>${mine.length ? checkList(mine) : ''}<button class="btn ghost" data-cat="${node}">Swap</button>` : `<small>${CATS[node][0]}</small><h3>${inc[node] ? `Included with ${esc(inc[node])}` : 'Not chosen yet'}</h3><p>${CATS[node][1]}</p><button class="btn" data-cat="${node}">${inc[node] ? 'See upgrades' : 'Choose one that fits'}</button>`}</div>`; }; show();
+};
+const pickNode = k => { node = k; const y = scrollY; RENDER.map(); scrollTo(0, y); };
+onPick($('v-map'), 'node', pickNode); $('v-map').addEventListener('keydown', e => { const n = e.target.closest('[data-node]'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const k = n.dataset.node; pickNode(k); $('v-map').querySelector(`[data-node=${k}]`).focus({ preventScroll: true }); } });
+onPick($('v-map'), 'set', k => { build().slots[node].status = k; save(); pickNode(node); });
+
+/* ---------- build plan ---------- */
+const stepsOf = b => { const skip = SKIP[routeOf(b)] || []; return STAGES.map(s => ({ ...s, steps: s.steps.filter(x => !skip.includes(x[0])).map(([id, name, how, test]) => ({ id, name, how, test })), mine: b.tasks.filter(t => t.stage === s.id) })); };
+const progress = s => [s.steps.filter(x => s.b.done[x.id]).length + s.mine.filter(t => t.done).length, s.steps.length + s.mine.length];
+const nextStep = b => { for (const s of stepsOf(b)) for (const x of s.steps) if (!b.done[x.id]) return { ...x, stage: s }; };
+const usesOf = (b, id) => { const inc = included(b), w = wanted(b); return (USES[id] || []).filter(c => w.includes(c) || b.slots[c]).map(c => ({ c, s: b.slots[c] && slotsOf(b).find(x => x.key === c), inc: inc[c] })).filter(x => x.s || !x.inc); };
+let openStep;
+RENDER.plan = () => {
+  const b = build(), v = $('v-plan'); if (!b) { v.innerHTML = `<div class="band clay"><h1>Build one checked step at a time</h1><p>The plan below covers a full build from your own design. Pick a car and it drops the steps you don’t need, shows the parts each step uses, and lets you tick them off.</p><a class="btn dark" href="#explore">Explore cars</a></div><div class="band">${STAGES.map(s => `<div class="stage"><h2>${s.name}</h2>${s.steps.map(([, n, h, t]) => `<details><summary>${n}</summary><p>${h}</p><p class="test"><b>Test:</b> ${t}</p></details>`).join('')}</div>`).join('')}</div>`; return; }
+  const st = stepsOf(b).map(s => ({ ...s, b })), tot = st.map(progress).reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]), nx = nextStep(b), miss = missing(b), buy = slotsOf(b).filter(s => s.status === 'need'), way = slotsOf(b).filter(s => s.status === 'ordered'), open = openStep || nx?.id;
+  v.innerHTML = `<div class="band clay"><h1>Build plan</h1><p>${esc(b.name)}: ${tot[0]} of ${tot[1]} steps done. ${{ kit: 'Steps are for a kit build.', rtr: 'This car comes assembled, so the plan is short.', own: 'Steps are for your own chassis.', print: 'Steps are for a printed car.' }[routeOf(b)]}</p><div class="track" role="list">${st.map(s => { const [d, n] = progress(s); return `<a role="listitem" href="#plan" data-jump="${s.id}" style="--p:${n ? d / n * 100 : 100}%"><b>${s.name}</b>${d}/${n}</a>`; }).join('')}</div></div>
+  <div class="band soft"><h2>Shopping</h2><div class="cols"><div><h3>${miss.length ? `${miss.length} still to choose` : 'Every part is chosen'}</h3><div class="chips">${miss.map(c => `<button data-cat="${c}">${CATS[c][0]}</button>`).join('')}</div></div><div><h3>${buy.length ? `${buy.length} to buy, about ${cash(Math.round(buy.reduce((a, s) => a + costOf(s), 0)))}` : 'Nothing left to buy'}</h3><ul>${buy.map(s => `<li><a href="#item-${esc(s.it.id)}">${esc(s.it.name)}</a></li>`).join('')}</ul></div>${way.length ? `<div><h3>${way.length} on the way</h3><ul>${way.map(s => `<li>${esc(s.it.name)}</li>`).join('')}</ul></div>` : ''}</div></div>
+  <div class="band" id="steps">${st.filter(s => progress(s)[1]).map(s => `<div class="stage" id="sg-${s.id}"><h2>${s.name}<span>${progress(s).join('/')}</span></h2>${s.steps.map(x => { const u = usesOf(b, x.id), wait = u.filter(p => !p.s || p.s.status === 'need' || p.s.status === 'ordered'); return `<div class="step${b.done[x.id] ? ' done' : ''}"><label><input type="checkbox" id="st-${x.id}" aria-label="Done: ${x.name}" ${b.done[x.id] ? 'checked' : ''}></label><details${x.id === open ? ' open' : ''}><summary>${x.name}${wait.length && !b.done[x.id] ? ` <small>waiting for ${wait.map(p => CATS[p.c][0].toLowerCase()).join(', ')}</small>` : ''}</summary><p>${x.how}</p>${u.length ? `<p class="uses">Uses: ${u.map(p => p.s ? `<a href="#item-${esc(p.s.it.id)}">${esc(p.s.it.name)}</a> (${STATUS[p.s.status].toLowerCase()})` : `<button class="lnk" data-cat="${p.c}">choose a ${CATS[p.c][0].toLowerCase()}</button>`).join(', ')}</p>` : ''}<p class="test"><b>Test:</b> ${x.test}</p></details></div>`; }).join('')}${s.mine.map(t => `<div class="step${t.done ? ' done' : ''}"><label><input type="checkbox" id="tk-${esc(t.id)}" data-task="${esc(t.id)}" aria-label="Done: ${esc(t.name)}" ${t.done ? 'checked' : ''}></label><div class="own"><span>${esc(t.name)}</span><button class="lnk" data-deltask="${esc(t.id)}">Remove</button></div></div>`).join('')}</div>`).join('')}
+   <h2>Add your own step</h2><form class="fields" id="addTask"><label>Step<input id="tk-name" required maxlength="120" autocomplete="off"></label><label>Stage<select id="tk-stage">${STAGES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label><button class="btn">Add step</button></form></div>`;
+  $('addTask').onsubmit = e => { e.preventDefault(); b.tasks.push({ id: uid(), stage: $('tk-stage').value, name: $('tk-name').value.trim(), done: false }); save(); route(true); toast('Step added.'); };
+};
+$('v-plan').addEventListener('change', e => { const b = build(), id = e.target.id; if (!/^(st|tk)-/.test(id) || e.target.type !== 'checkbox') return; if (e.target.dataset.task) b.tasks.find(t => t.id === e.target.dataset.task).done = e.target.checked; else if (e.target.checked) b.done[id.slice(3)] = 1; else delete b.done[id.slice(3)]; openStep = null; save(); route(true); $(id)?.focus({ preventScroll: true }); });
+$('v-plan').addEventListener('click', e => { const j = e.target.closest('[data-jump]'), d = e.target.closest('[data-deltask]'), b = build(); if (j) { e.preventDefault(); $('sg-' + j.dataset.jump)?.scrollIntoView(); } if (d) { const i = b.tasks.findIndex(t => t.id === d.dataset.deltask), [t] = b.tasks.splice(i, 1); save(); route(true); toast('Step removed.', 'Undo', () => { b.tasks.splice(i, 0, t); save(); route(true); }); } });
+
+/* ---------- dashboard ---------- */
+const PACK = { full: 'Charged', store: 'Storage', low: 'Used' };
+RENDER.home = () => {
+  const b = build();
+  if (!b) {
+    $('hero').innerHTML = `<div class="split"><div><h1>Build your own RC car</h1><p>Not sure which one yet? Compare eight types, load a starter build, and swap parts until it is yours. The site tells you what fits together.</p><a class="btn dark" href="#explore">Explore cars</a></div>${carPic('buggy2')}</div>`;
+    $('homeMain').innerHTML = `<h2>How it works</h2><div class="cols"><div><h3><a href="#explore">Pick a car</a></h3><p>Filter by where you will drive and compare full costs.</p></div><div><h3><a href="#library">Choose parts</a></h3><p>${LIBRARY.length} parts with pictures, prices, shops, pros and cons.</p></div><div><h3><a href="#map">Watch the map fill</a></h3><p>See what you have, what is missing and what clashes.</p></div><div><h3><a href="#plan">Follow the plan</a></h3><p>Tick off tested steps, then tune and log your runs.</p></div></div>`;
+  } else {
+    const st = stepsOf(b).map(s => ({ ...s, b })), n = nextStep(b), cs = allChecks(b).filter(c => c.l === 'no').length, w = wanted(b), miss = missing(b);
+    $('hero').innerHTML = `<div class="split"><div><h1>${esc(b.name)}</h1><p>${CARS[b.type].name}, ${SIZES[b.size][1]}. ${w.length - miss.length} of ${w.length} parts chosen${cs ? `, with ${cs} ${cs === 1 ? 'conflict' : 'conflicts'} to fix` : ''}.</p><div class="row"><a class="btn dark" href="#map">Open the build map</a><a class="btn ghost" href="#car">In my car</a></div></div>${carPic(b.type)}</div>`;
+    $('homeMain').innerHTML = (n ? `<div class="next"><p class="hint">Next step, ${n.stage.name.toLowerCase()} stage</p><h2>${n.name}</h2><p>${n.how}</p><div class="row"><a class="btn" href="#plan">Open the build plan</a></div></div>` : `<div class="next"><p class="hint">All steps done</p><h2>The car is built. Go and drive it.</h2><p>Log each run so you can see what your changes do.</p><div class="row"><a class="btn" href="#drive">Pre-run checklist</a></div></div>`) +
+      `<h2>Build progress</h2><div class="bars">${st.map(s => { const [d, t] = progress(s); return t ? `<a href="#plan"><span>${s.name}</span><i><b style="width:${d / t * 100}%"></b></i><span>${d}/${t}</span></a>` : ''; }).join('')}</div>`;
+    $('money').innerHTML = moneyHTML(b);
+  }
+  $('moneyBox').hidden = !b;
+  pressed($('packSeg'), 'k', S.pack.state);
+  const days = S.pack.at ? Math.floor((Date.now() - S.pack.at) / 864e5) : 0, ago = days < 1 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+  $('packMsg').textContent = !PACK[S.pack.state] ? 'No battery recorded yet.' : S.pack.state === 'store' ? `Set to storage ${ago}. Good to leave.` : S.pack.state === 'full' ? (days >= 3 ? `Charged ${ago}. Use it or bring it down to storage voltage now.` : `Charged ${ago}. Use it within a few days.`) : `Used ${ago}. Let it cool, then set it to storage charge.`;
+  const runs = S.log.filter(e => e.type === 'run' && (!b || !e.build || e.build === b.id)), last = runs[0], since = runs.filter(r => !(b?.oil || []).includes(r.id)).length;
+  $('runs').innerHTML = `<div class="stat"><b>${runs.length}</b>${runs.length === 1 ? 'run' : 'runs'} logged</div><p>${last ? `Last: ${esc(last.title)}, ${showDate(last.date)}${last.temp ? `, motor ${esc(last.temp)}°F` : ''}. ` : 'Log your first run after the first drive. '}${since >= 10 ? `Shock oil is due: ${since} runs since the last change.` : `Shock oil is due in about ${10 - since} runs.`}</p>${since && b ? '<button class="btn ghost" id="oilDone">I changed the shock oil</button>' : ''}`;
+  if ($('oilDone')) $('oilDone').onclick = () => { b.oil = runs.map(r => r.id); save(); route(true); };
+};
+$('packSeg').innerHTML = Object.entries(PACK).map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
+onPick($('packSeg'), 'k', k => { S.pack = { state: k, at: Date.now() }; save(); route(true); });
+
+/* ---------- design: tap the car ---------- */
+$('car').innerHTML = cutaway();
 $('partChips').innerHTML = Object.entries(CAR_PARTS).map(([k, p]) => `<button data-p="${k}">${p[0]}</button>`).join('');
+const PART_CAT = { motor: 'motor', battery: 'battery', esc: 'esc', servo: 'servo', shock: 'shocks', tire: 'tires', gearbox: 'pinion', chassis: 'platform', wing: 'body' };
 function pickPart(k) {
   document.querySelectorAll('#car [data-p]').forEach(e => e.classList.toggle('on', e.dataset.p === k));
   pressed($('partChips'), 'p', k); const p = CAR_PARTS[k];
-  $('partCard').innerHTML = `<h3>${p[0]}</h3><p>${p[1]}</p><a href="#${p[2]}">${p[3]}</a>`;
+  $('partCard').innerHTML = `<h3>${p[0]}</h3><p>${p[1]}</p><div class="row">${p[2] === 'design' ? '' : `<a href="#${p[2]}">${p[3]}</a>`}<button class="lnk" data-cat="${PART_CAT[k]}">Browse in the library</button></div>`;
 }
 onPick($('car'), 'p', pickPart); onPick($('partChips'), 'p', pickPart);
 $('car').addEventListener('keydown', e => { const b = e.target.closest('[data-p]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickPart(b.dataset.p); } });
 pickPart('motor');
-
-/* ---------- dashboard ---------- */
-const flat = STAGES.flatMap(s => s.steps.map(x => ({ stage: s, id: x[0], name: x[1], how: x[2] })));
-function moneyHTML() {
-  const have = S.parts.filter(p => p.status === 'have'), total = S.parts.reduce((a, p) => a + p.price, 0), spent = S.parts.filter(p => p.status !== 'need').reduce((a, p) => a + p.price, 0), cap = +S.car.budget || 0;
-  return `<div class="stat"><b>${cash(spent)}</b>bought or already owned, of ${cash(total)} on the list</div><div class="meter"><b style="width:${total ? Math.min(100, spent / total * 100) : 0}%"></b></div>
-    <p>${have.length} of ${S.parts.length} parts on hand.${cap ? (total > cap ? ` The list is ${cash(total - cap)} over your ${cash(cap)} budget.` : ` The list fits your ${cash(cap)} budget with ${cash(cap - total)} left.`) : ''}</p>`;
-}
-const PACK = { full: 'Charged', store: 'Storage', low: 'Used' };
-function home() {
-  $('carTitle').textContent = S.car.name || 'Build your own RC car';
-  const n = flat.find(x => !S.done[x.id]), all = flat.filter(x => S.done[x.id]).length;
-  $('next').innerHTML = n ? `<p class="hint">Next step, ${n.stage.name.toLowerCase()} stage (${all} of ${flat.length} done)</p><h2>${n.name}</h2><p>${n.how}</p><div class="row"><a class="btn" href="#build">Open the build guide</a></div>`
-    : `<p class="hint">All ${flat.length} steps done</p><h2>The car is built. Go and drive it.</h2><p>Log each run so you can see what your changes do.</p><div class="row"><a class="btn" href="#drive">Pre-run checklist</a></div>`;
-  $('stages').innerHTML = STAGES.map(s => { const d = s.steps.filter(x => S.done[x[0]]).length; return `<a href="#build"><span>${s.name}</span><i><b style="width:${d / s.steps.length * 100}%"></b></i><span>${d}/${s.steps.length}</span></a>`; }).join('');
-  $('money').innerHTML = moneyHTML();
-  pressed($('packSeg'), 'k', S.pack.state);
-  const days = S.pack.at ? Math.floor((Date.now() - S.pack.at) / 864e5) : 0, ago = days < 1 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
-  $('packMsg').textContent = !PACK[S.pack.state] ? 'No battery recorded yet.' : S.pack.state === 'store' ? `Set to storage ${ago}. Good to leave.` : S.pack.state === 'full' ? (days >= 3 ? `Charged ${ago}. Use it or bring it down to storage voltage now.` : `Charged ${ago}. Use it within a few days.`) : `Used ${ago}. Let it cool, then set it to storage charge.`;
-  const runs = S.log.filter(e => e.type === 'run'), last = runs[0], since = S.car.serviced ? runs.filter(r => !(S.car.servicedIds || []).includes(r.id)).length : runs.length;
-  $('runs').innerHTML = `<div class="stat"><b>${runs.length}</b>${runs.length === 1 ? 'run' : 'runs'} logged</div><p>${last ? `Last: ${esc(last.title)}, ${showDate(last.date)}${last.temp ? `, motor ${esc(last.temp)}°F` : ''}. ` : 'Log your first run after the first drive. '}${since >= 10 ? `Shock oil is due: ${since} runs since the last change.` : `Shock oil is due in about ${10 - since} runs.`}</p>${since ? '<button class="btn ghost" id="oilDone">I changed the shock oil</button>' : ''}`;
-  if ($('oilDone')) $('oilDone').onclick = () => { S.car.serviced = today(); S.car.servicedIds = runs.map(r => r.id); save(); home(); };
-}
-$('packSeg').innerHTML = Object.entries(PACK).map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
-onPick($('packSeg'), 'k', k => { S.pack = { state: k, at: Date.now() }; save(); home(); });
-function fillCar() { $('car-name').value = S.car.name || ''; $('car-type').value = S.car.type || 'Buggy'; $('car-scale').value = S.car.scale || '1/10'; $('car-budget').value = S.car.budget || ''; }
-$('carForm').addEventListener('input', () => { S.car.name = $('car-name').value.trim(); S.car.type = $('car-type').value; S.car.scale = $('car-scale').value; S.car.budget = $('car-budget').value; save(); home(); });
-$('carForm').onsubmit = e => e.preventDefault();
 
 /* ---------- design: top view ---------- */
 {
@@ -131,17 +306,6 @@ $('carForm').onsubmit = e => e.preventDefault();
     <g stroke="var(--ink)" fill="none" stroke-width="1.5"><path d="M26 95V353M20 95h12M20 353h12M58 422H302M58 416v12M302 416v12"/></g>
     <text transform="rotate(-90 16 224)" x="16" y="224" text-anchor="middle" fill="var(--ink)" font-family="Barlow,sans-serif" font-weight="600" font-size="14">Wheelbase about 280 mm</text>${t(180, 443, 'Width up to about 250 mm', 'var(--ink)')}${t(180, 32, 'Front', 'var(--ink)')}`;
 }
-
-/* ---------- build steps ---------- */
-function steps() {
-  const next = flat.find(x => !S.done[x.id]);
-  $('steps').innerHTML = STAGES.map(s => `<div class="stage"><h2>${s.name}<span>${s.steps.filter(x => S.done[x[0]]).length}/${s.steps.length}</span></h2>${s.steps.map(([id, n, how, test]) =>
-    `<div class="step${S.done[id] ? ' done' : ''}"><label><input type="checkbox" id="st-${id}" aria-label="Done: ${n}" ${S.done[id] ? 'checked' : ''}></label><details${next && next.id === id ? ' open' : ''}><summary>${n}</summary><p>${how}</p><p class="test"><b>Test:</b> ${test}</p></details></div>`).join('')}</div>`).join('');
-}
-$('steps').addEventListener('change', e => { const id = e.target.id.slice(3); if (e.target.checked) S.done[id] = 1; else delete S.done[id]; save();
-  const row = e.target.closest('.step'), st = STAGES.find(s => s.steps.some(x => x[0] === id)); row.classList.toggle('done', e.target.checked);
-  row.closest('.stage').querySelector('h2 span').textContent = st.steps.filter(x => S.done[x[0]]).length + '/' + st.steps.length;
-  if (e.target.checked) { row.querySelector('details').open = false; const n = flat.find(x => !S.done[x.id]); if (n) $('st-' + n.id).closest('.step').querySelector('details').open = true; } });
 
 /* ---------- wiring ---------- */
 {
@@ -168,9 +332,13 @@ function pickSymptom(k, scroll) {
 }
 onPick($('symp'), 's', k => pickSymptom(k, true)); pickSymptom('push');
 onPick($('fixes'), 'f', i => { const s = SYMPTOMS.find(x => x[0] === $('fixes').dataset.s); startEntry('setup', s[3][i][0], `Problem: ${s[1].toLowerCase()}.\nBefore: \nAfter: \nResult: `); });
-function setupTable() { $('setup').innerHTML = SETUP.map(([id, n, f, r]) => `<tr><td><b>${n}</b></td>${[['f', f, 'front'], ['r', r, 'rear']].map(([e, b, w]) => `<td><input id="su-${id}-${e}" aria-label="${n}, ${w}" value="${esc(S.setup[id + '-' + e])}" autocomplete="off"><small>Start: ${b}</small></td>`).join('')}</tr>`).join(''); }
-$('setup').addEventListener('input', e => { S.setup[e.target.id.slice(3)] = e.target.value; save(); });
-$('saveSetup').onclick = () => { const t = SETUP.map(([id, n]) => { const f = S.setup[id + '-f'], r = S.setup[id + '-r']; return f || r ? `${n}: front ${f || 'not set'}, rear ${r || 'not set'}` : ''; }).filter(Boolean).join('\n'); if (!t) return toast('Fill in at least one setting first.'); startEntry('setup', 'Setup sheet', t); };
+RENDER.tune = () => {
+  const b = build(), base = b && (b.size === 'eight' && CARS[b.type].setup8 || CARS[b.type].setup), v = b ? b.setup : {};
+  $('setupHint').textContent = !b ? 'Pick a car first and this sheet is saved with it.' : base ? `Starting ranges are for a ${SIZES[b.size][1]} ${lower(CARS[b.type].name)}. Use your kit’s manual first if it gives a setup.` : `Start from your kit’s manual: there is no single safe range for a ${lower(CARS[b.type].name)}.`;
+  $('setup').innerHTML = SETUP.map(([id, n]) => `<tr><td><b>${n}</b></td>${[['f', 0, 'front'], ['r', 1, 'rear']].map(([e, i, w]) => `<td><input id="su-${id}-${e}" aria-label="${n}, ${w}" value="${esc(v[id + '-' + e])}" autocomplete="off"${b ? '' : ' disabled'}>${base && base[id] ? `<small>Start: ${base[id][i]}</small>` : ''}</td>`).join('')}</tr>`).join('');
+};
+$('setup').addEventListener('input', e => { build().setup[e.target.id.slice(3)] = e.target.value; save(); });
+$('saveSetup').onclick = () => { const v = build()?.setup || {}, t = SETUP.map(([id, n]) => { const f = v[id + '-f'], r = v[id + '-r']; return f || r ? `${n}: front ${f || 'not set'}, rear ${r || 'not set'}` : ''; }).filter(Boolean).join('\n'); if (!t) return toast('Fill in at least one setting first.'); startEntry('setup', 'Setup sheet', t); };
 
 /* ---------- checklists ---------- */
 function checks() { for (const [box, list] of [['pre', PRERUN], ['post', POSTRUN]]) $(box).innerHTML = list.map((t, i) => `<label><input type="checkbox" id="ck-${box}-${i}" ${S.checks[box + i] ? 'checked' : ''}>${t}</label>`).join(''); }
@@ -198,20 +366,11 @@ const fillCalc = () => { CALC.forEach(i => { $(i).value = S.calc[i]; }); calc();
 ['gearForm', 'battForm', 'scaleForm'].forEach(f => { $(f).onsubmit = e => e.preventDefault(); $(f).addEventListener('input', e => { S.calc[e.target.id] = e.target.value; save(); calc(); }); });
 onPick($('pinBars'), 'pin', p => { $('g-pinion').value = S.calc['g-pinion'] = p; save(); calc(); $('pinBars').querySelector('[aria-pressed=true]').focus(); });
 
-/* ---------- parts ---------- */
-const STATUS = { need: 'Need it', ordered: 'Ordered', have: 'Have it' }; let pf = 'all';
-$('partFilter').innerHTML = [['all', 'All'], ...Object.entries(STATUS)].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
-function parts() {
-  $('partsMoney').innerHTML = moneyHTML(); pressed($('partFilter'), 'k', pf);
-  const list = S.parts.filter(p => pf === 'all' || p.status === pf), groups = [...new Set(list.map(p => p.group))];
-  $('partList').innerHTML = groups.map(gr => `<h3>${esc(gr)}</h3>` + list.filter(p => p.group === gr).map(p => `<div class="part ${p.status}" data-id="${esc(p.id)}"><div><b>${esc(p.name)}</b><small>${esc(p.note)}</small></div><input type="number" inputmode="decimal" min="0" step="0.01" value="${+p.price}" data-e="price" aria-label="Price of ${esc(p.name)} in dollars"><select data-e="status" aria-label="Status of ${esc(p.name)}">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}"${k === p.status ? ' selected' : ''}>${n}</option>`).join('')}</select><button class="x" data-del aria-label="Remove ${esc(p.name)}">×</button></div>`).join('')).join('') || '<p>No parts in this group.</p>';
-}
-onPick($('partFilter'), 'k', k => { pf = k; parts(); });
-$('partList').addEventListener('change', e => { const p = S.parts.find(x => x.id === e.target.closest('.part').dataset.id); if (e.target.dataset.e === 'price') p.price = Math.max(0, +e.target.value || 0); else p.status = e.target.value; save(); if (e.target.dataset.e === 'price') $('partsMoney').innerHTML = moneyHTML(); else { const y = scrollY; parts(); scrollTo(0, y); } });
-$('partList').addEventListener('click', e => { if (!e.target.closest('[data-del]')) return; const i = S.parts.findIndex(x => x.id === e.target.closest('.part').dataset.id), [p] = S.parts.splice(i, 1); save(); parts(); toast('Part removed.', 'Undo', () => { S.parts.splice(i, 0, p); save(); parts(); }); });
-$('addPart').onsubmit = e => { e.preventDefault(); S.parts.push({ id: uid(), group: 'Added by you', name: $('np-name').value.trim(), note: '', price: +$('np-price').value || 0, status: 'need' }); save(); e.target.reset(); pf = 'all'; parts(); toast('Part added.'); };
+$('fillGear').onclick = () => { const b = build(); if (!b) return toast('Pick a car first.'); const c = ctxOf(b), set = (i, v) => { if (v) { S.calc[i] = v; } }, m = c.motor;
+  set('g-kv', m?.kv); set('g-cells', c.battery?.cells); set('g-pinion', c.pinion?.teeth); set('g-tire', b.size === 'eight' && b.type === 'buggy4' ? 118 : b.size === 'mini' ? 0 : CARS[b.type].tire); set('g-internal', b.size === 'eight' ? 3.5 : CARS[b.type].inner); set('b-mah', c.battery?.mah); set('b-c', c.battery?.c); save(); fillCalc();
+  toast(m && !m.kv ? 'Filled in what is known. Brushed motors have no KV rating here, so enter it yourself.' : 'Filled in. Count your spur teeth and check the internal ratio in the manual.'); };
 
-/* ---------- notebook ---------- */
+/* ---------- log ---------- */
 const NF = ['n-title', 'n-text', 'n-surface', 'n-min', 'n-temp', 'n-pinion']; let type = 'build', photo = '', editing = null, lf = 'all', dateSet = false;
 $('typeSeg').innerHTML = Object.entries(TYPES).map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('');
 $('logFilter').innerHTML = [['all', 'All'], ...Object.entries(TYPES)].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
@@ -221,22 +380,23 @@ const keepDraft = () => { if (editing) return; S.draft = { type }; NF.forEach(i 
 onPick($('typeSeg'), 'k', k => { setType(k); keepDraft(); });
 $('entry').addEventListener('input', e => { if (e.target.id === 'n-date') dateSet = true; else if (e.target.type !== 'file') keepDraft(); });
 function resetEntry() { NF.forEach(i => { $(i).value = ''; }); $('n-date').value = ''; $('n-photo').value = ''; photo = ''; editing = null; dateSet = false; $('n-save').textContent = 'Save entry'; $('n-cancel').hidden = true; photoNote(); }
-function startEntry(k, title, text) { resetEntry(); setType(k); $('n-title').value = title; $('n-text').value = text; keepDraft(); location.hash = '#notebook'; }
+function startEntry(k, title, text) { resetEntry(); setType(k); $('n-title').value = title; $('n-text').value = text; keepDraft(); location.hash = '#log'; }
 $('n-photo').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return;
   try { const img = await createImageBitmap(f), k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', .7); photoNote(); }
   catch { toast('That photo could not be read. Try a JPEG or PNG.'); } });
 $('entry').onsubmit = e => { e.preventDefault(); const before = S.log, old = editing && S.log.find(x => x.id === editing);
-  const n = { id: old ? old.id : uid(), at: old ? old.at : Date.now(), type, title: $('n-title').value.trim(), text: $('n-text').value.trim(), date: (dateSet || old) && $('n-date').value || today(), photo };
+  const n = { id: old ? old.id : uid(), at: old ? old.at : Date.now(), type, title: $('n-title').value.trim(), text: $('n-text').value.trim(), build: old ? old.build : S.active, date: (dateSet || old) && $('n-date').value || today(), photo };
   if (!n.title) return toast('Add a title first.');
   if (type === 'run') Object.assign(n, { surface: $('n-surface').value.trim(), min: $('n-min').value, temp: $('n-temp').value, pinion: $('n-pinion').value });
   S.log = [n, ...S.log.filter(x => x.id !== n.id)].sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
   const draft = S.draft; S.draft = {}; if (!save()) { S.log = before; S.draft = draft; return; }
   const hot = type === 'run' && +n.temp >= 170; resetEntry(); log(); toast(hot ? 'Saved. That motor is too hot: fit a smaller pinion.' : 'Entry saved.'); };
 $('n-cancel').onclick = () => { resetEntry(); setType('build'); S.draft = {}; save(); };
+RENDER.log = log;
 function log() {
   pressed($('logFilter'), 'k', lf); const q = $('q').value.trim().toLowerCase();
   const list = S.log.filter(e => (lf === 'all' || e.type === lf) && (!q || [e.title, e.text, e.surface].join(' ').toLowerCase().includes(q)));
-  $('log').innerHTML = list.map(e => `<article class="note" data-id="${esc(e.id)}"><p class="meta">${TYPES[e.type]}, ${showDate(e.date)}</p><h3>${esc(e.title)}</h3>${e.type === 'run' ? `<p>${[e.surface && esc(e.surface), e.min && esc(e.min) + ' min', e.temp && 'motor ' + esc(e.temp) + '°F', e.pinion && esc(e.pinion) + 'T pinion'].filter(Boolean).join(', ')}</p>` : ''}${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.photo ? `<img src="${e.photo}" alt="Photo for ${esc(e.title)}">` : ''}<div class="row"><button data-act="edit">Edit</button><button data-act="del">Delete</button></div></article>`).join('')
+  $('log').innerHTML = list.map(e => `<article class="note" data-id="${esc(e.id)}"><p class="meta">${TYPES[e.type]}, ${showDate(e.date)}${S.builds.length > 1 && S.builds.find(b => b.id === e.build) ? ', ' + esc(S.builds.find(b => b.id === e.build).name) : ''}</p><h3>${esc(e.title)}</h3>${e.type === 'run' ? `<p>${[e.surface && esc(e.surface), e.min && esc(e.min) + ' min', e.temp && 'motor ' + esc(e.temp) + '°F', e.pinion && esc(e.pinion) + 'T pinion'].filter(Boolean).join(', ')}</p>` : ''}${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.photo ? `<img src="${e.photo}" alt="Photo for ${esc(e.title)}">` : ''}<div class="row"><button data-act="edit">Edit</button><button data-act="del">Delete</button></div></article>`).join('')
     || `<p>${S.log.length ? 'Nothing matches.' : 'No entries yet. Start with why you are building this car and where you want to drive it.'}</p>`;
 }
 onPick($('logFilter'), 'k', k => { lf = k; log(); }); $('q').addEventListener('input', log);
@@ -250,7 +410,7 @@ $('saveFile').onclick = () => { const a = document.createElement('a'); a.href = 
 $('copyBackup').onclick = () => navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast('Backup copied. Paste it somewhere safe.'), () => toast('Copying was blocked by the browser.'));
 function restore(text) {
   let o; try { o = JSON.parse(text); } catch { return toast('That is not a valid backup.'); }
-  if (!isObj(o) || o.v !== 1 || !Array.isArray(o.log)) return toast('That is not a backup from this site.');
+  if (!isObj(o) || o.v !== 2 || !Array.isArray(o.log)) return toast('That is not a backup from this site.');
   const old = S; S = clean(o); if (!save()) { S = old; return; } fill(); toast('Backup restored.', 'Undo', () => { S = old; save(); fill(); });
 }
 $('restoreFile').addEventListener('change', async e => { const f = e.target.files[0]; if (f) restore(await f.text()); e.target.value = ''; });
@@ -260,7 +420,7 @@ $('restoreBtn').onclick = () => restore($('restoreText').value);
 function gloss() { const q = $('gq').value.trim().toLowerCase(); $('gloss').innerHTML = GLOSSARY.filter(x => x.join(' ').toLowerCase().includes(q)).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('') || '<div>No match.</div>'; }
 $('gq').addEventListener('input', gloss);
 
-function fill() { fillCar(); setupTable(); checks(); fillCalc(); parts(); log(); gloss(); resetEntry(); setType(S.draft.type); NF.forEach(i => { $(i).value = S.draft[i] || ''; }); route(); }
-addEventListener('hashchange', route);
+function fill() { checks(); fillCalc(); gloss(); resetEntry(); setType(S.draft.type); NF.forEach(i => { $(i).value = S.draft[i] || ''; }); route(true); }
+addEventListener('hashchange', () => { openStep = null; route(); });
 fill();
 }
