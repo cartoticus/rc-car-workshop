@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RC car workshop</title>
+<meta name="claude:search" content="A guide and workbench for building an electric RC car from scratch: design, build, wire, tune and drive. People tick off build steps, track parts and cost, work out gearing and speed, diagnose handling problems and keep a build notebook. Clay-red page with a cutaway drawing of a buggy. Also known as an RC car handbook, build log or RC setup sheet.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Design, build, wire, tune and drive your own electric RC car. Guide, calculators, parts tracker and build notebook.">
+<meta name="theme-color" content="#c2410f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home">RC car workshop</a>
+  <nav class="tabs" aria-label="Main">
+    <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6M4 20h16"/></svg>Dashboard</a>
+    <a href="#design" data-tab="guide" id="guideTab"><svg viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/></svg>Guide</a>
+    <a href="#calc" data-tab="calc"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="5"/><circle cx="18" cy="7" r="3"/><path d="M9 7v2M9 19v2M2 14h2M14 14h2M18 2v2M18 10v2"/></svg>Gearing</a>
+    <a href="#parts" data-tab="parts"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16M12 11v3"/></svg>Parts</a>
+    <a href="#notebook" data-tab="notebook"><svg viewBox="0 0 24 24"><path d="M6 3h13v18H6zM6 7H4M6 12H4M6 17H4M10 8h5M10 12h5"/></svg>Notebook</a>
+  </nav>
+</header>
+<nav class="sub scroll" id="sub" aria-label="Guide chapters" hidden>
+  <a href="#design">Design</a><a href="#build">Build</a><a href="#wire">Wire</a><a href="#tune">Tune</a><a href="#drive">Drive</a><a href="#reference">Reference</a>
+</nav>
+
+<main>
+<!-- Dashboard -->
+<section id="v-home" class="view">
+  <div class="band clay hero">
+    <div class="heroText">
+      <h1 id="carTitle">Build your own RC car</h1>
+      <p id="heroLine">Tap any part of the buggy to see what it does.</p>
+    </div>
+    <svg id="car" viewBox="0 20 900 400" role="group" aria-label="Side view of a buggy with its body off"></svg>
+    <div class="partCard" id="partCard" aria-live="polite"></div>
+    <div class="chips scroll" id="partChips"></div>
+  </div>
+  <div class="band">
+    <div class="next" id="next"></div>
+    <h2>Build progress</h2>
+    <div id="stages" class="bars"></div>
+  </div>
+  <div class="band soft">
+    <div class="cols">
+      <div><h2>Budget</h2><div id="money"></div><a class="more" href="#parts">Open the parts list</a></div>
+      <div><h2>Battery</h2><p class="hint">Record its state each time you put it away.</p>
+        <div class="seg" id="packSeg" role="group" aria-label="Battery state"></div><p id="packMsg"></p></div>
+      <div><h2>Runs and service</h2><div id="runs"></div><a class="more" href="#notebook">Open the notebook</a></div>
+    </div>
+  </div>
+  <div class="band">
+    <h2>Your car</h2>
+    <form class="fields" id="carForm">
+      <label>Name<input id="car-name" maxlength="40" placeholder="Name your car" autocomplete="off"></label>
+      <label>Type<select id="car-type"><option>Buggy</option><option>Truggy</option><option>Short course truck</option><option>Monster truck</option><option>Touring car</option><option>Drift car</option><option>Rock crawler</option></select></label>
+      <label>Scale<select id="car-scale"><option>1/10</option><option>1/8</option><option>1/12</option><option>1/14</option><option>1/16</option><option>1/18</option></select></label>
+      <label>Budget, $<input id="car-budget" type="number" inputmode="decimal" min="0" placeholder="Set a limit"></label>
+    </form>
+    <p class="hint">The guide is written around a 1/10 electric buggy. The method is the same for other types, but the setup numbers and part sizes will differ.</p>
+  </div>
+</section>
+
+<!-- Design -->
+<section id="v-design" class="view" hidden>
+  <div class="band clay"><h1>Design the car around its parts</h1><p>Choose the surface, then the donor parts, then draw the chassis to fit. In that order, most of the hard decisions make themselves.</p></div>
+  <div class="band">
+    <h2>Choose a route</h2>
+    <div class="cols routes">
+      <article><h3>Hybrid build</h3><p class="tag">Best fit for this guide</p><p>You make the chassis, mounts and layout. The gearbox, arms, hubs and shocks come from an existing model.</p><p><b>Choose it if</b> you want your own design without cutting gears. Spares stay easy to buy.</p></article>
+      <article><h3>Kit build</h3><p>Every part fits and the manual covers setup. You still choose the motor, radio and battery.</p><p><b>Choose it if</b> you want to be driving soon. A kit often costs less than the same parts bought one by one.</p></article>
+      <article><h3>Fully 3D printed</h3><p>Print almost everything, then add bearings, screws, shocks and electronics. Open designs such as Tarmo5 exist to learn from.</p><p><b>Choose it if</b> you own a printer and like redesigning broken parts. Use PETG or nylon near the motor, because PLA softens with heat.</p></article>
+    </div>
+  </div>
+  <div class="band soft">
+    <h2>Reference car</h2>
+    <p>A two-wheel-drive 1/10 buggy on a 2S battery. It has the fewest parts, and it copes with dirt, grass and tarmac.</p>
+    <svg id="plan" viewBox="0 0 360 470" role="img" aria-label="Top view of the chassis layout with wheelbase about 280 millimeters and width up to about 250 millimeters"></svg>
+    <table class="kv"><tbody>
+      <tr><th>Wheelbase</th><td>About 280 mm. Longer is steadier, shorter turns quicker.</td></tr>
+      <tr><th>Width</th><td>Up to about 250 mm. Wider resists rolling over.</td></tr>
+      <tr><th>Weight balance</th><td>Around 60% on the rear axle helps a two-wheel-drive car find grip. Left and right should be equal.</td></tr>
+      <tr><th>Motor</th><td>Brushless, 3650 size, about 3,300 KV.</td></tr>
+      <tr><th>Battery</th><td>2S LiPo hard case, 7.4 V, about 5,000 mAh.</td></tr>
+      <tr><th>Wheels</th><td>12 mm hex, about 85 mm tire diameter.</td></tr>
+    </tbody></table>
+  </div>
+  <div class="band">
+    <h2>Rules that save a redesign</h2>
+    <div class="cols">
+      <div><h3>Keep weight low and central</h3><p>Put the battery and motor on the plate itself, not on a deck. A lower car rolls less and lands flatter.</p></div>
+      <div><h3>Leave room to adjust</h3><p>Slot the motor mount so you can fit several pinions. Slot the battery tray so you can shift weight forward or back.</p></div>
+      <div><h3>Choose what breaks</h3><p>Make the bumper and arms the weak link. They are cheaper than a bent plate or a stripped gearbox.</p></div>
+      <div><h3>Point the steering arms</h3><p>Seen from above, lines through the front steering arms should meet near the middle of the rear axle. That is the starting point for Ackermann steering.</p></div>
+      <div><h3>Round the inside corners</h3><p>A sharp inside corner is where a plate cracks. Use at least a 3 mm radius on slots and cutouts.</p></div>
+      <div><h3>Reach every screw</h3><p>Check that a straight hex driver can reach the motor, pinion and battery strap without removing anything else.</p></div>
+    </div>
+  </div>
+  <div class="band soft">
+    <h2>Pick the plate material</h2>
+    <table class="stack"><thead><tr><th>Material</th><th>Good for</th><th>Watch out for</th></tr></thead><tbody>
+      <tr><td><b>G10, 3 mm</b></td><td>First plates. Tough, cheap and easy to drill.</td><td>Harmful dust. Slightly flexible.</td></tr>
+      <tr><td><b>Carbon fiber, 3 mm</b></td><td>Stiff, light race plates.</td><td>Harmful dust. Conducts electricity, so insulate wires.</td></tr>
+      <tr><td><b>6061 aluminum, 2.5 to 3 mm</b></td><td>Low, tough plates that shed heat.</td><td>Stays bent after a hard hit.</td></tr>
+      <tr><td><b>Printed PETG or nylon</b></td><td>Fast changes and complex mounts.</td><td>Needs ribs or 5 mm thickness to be stiff.</td></tr>
+    </tbody></table>
+  </div>
+</section>
+
+<!-- Build -->
+<section id="v-build" class="view" hidden>
+  <div class="band clay"><h1>Build it one checked step at a time</h1><p>Each step ends with a test. Tick it only when the test passes, and your place is kept on the dashboard.</p></div>
+  <div class="band" id="steps"></div>
+</section>
+
+<!-- Wire -->
+<section id="v-wire" class="view" hidden>
+  <div class="band clay"><h1>Wire it, then test before power</h1><p>Five connections make the whole car work. Tap a wire to see where it goes.</p></div>
+  <div class="band">
+    <div class="wireGrid">
+      <svg id="wiring" viewBox="0 0 360 400" role="group" aria-label="Wiring diagram"></svg>
+      <div><div id="wireBtns" class="list"></div><div id="wireInfo" class="partCard flat" aria-live="polite"></div></div>
+    </div>
+    <p class="hint">This is the common layout. Your speed controller’s manual wins wherever it differs.</p>
+  </div>
+  <div class="band soft">
+    <h2>Before the first battery goes in</h2>
+    <ol class="big">
+      <li><b>Look.</b> Every joint is covered, and red goes to red at each plug.</li>
+      <li><b>Measure.</b> With the battery out, there is no steady continuity beep across the car’s plug.</li>
+      <li><b>Lift.</b> The car is on a stand, wheels in the air, with the pinion moved away from the spur.</li>
+      <li><b>Order.</b> Transmitter on, throttle at neutral, then the battery. Unplug at once if you see smoke or smell burning.</li>
+    </ol>
+  </div>
+  <div class="band">
+    <h2>Check that the parts suit each other</h2>
+    <div class="cols">
+      <div><h3>Motor and controller</h3><p>Every controller has a KV limit for each cell count. For example, one common 60 A model allows up to 4,000 KV on 2S off-road, but only 3,000 KV on 3S.</p></div>
+      <div><h3>Battery and controller</h3><p>The controller must be rated for the cell count and have a LiPo cutoff. The pack must supply more current than the controller draws.</p></div>
+      <div><h3>Servo and BEC</h3><p>The BEC’s amp rating should exceed the servo’s stall current. If the receiver resets when you steer, this is the first thing to check.</p></div>
+    </div>
+    <h2>Solder a good battery plug</h2>
+    <ol class="big">
+      <li>Work with the battery nowhere near the bench. Never cut both battery wires at the same time.</li>
+      <li>Fit an old mating plug to hold the contacts straight while they are hot.</li>
+      <li>Heat the wire and let solder soak into it. Do the same with the contact.</li>
+      <li>Press them together with the iron until both melt, then hold still until it sets.</li>
+      <li>Tug it, cover it with heat-shrink, and check polarity again.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- Tune -->
+<section id="v-tune" class="view" hidden>
+  <div class="band clay"><h1>What is the car doing wrong?</h1><p>Pick what you feel. Try the fixes in order, change one thing at a time, and drive two or three minutes between changes.</p>
+    <div class="symp" id="symp"></div></div>
+  <div class="band" id="fixes" aria-live="polite"></div>
+  <div class="band soft">
+    <h2>Setup sheet</h2>
+    <p>Starting ranges are for a 1/10 buggy. Use your donor car’s manual first if it gives a setup.</p>
+    <table class="setup"><thead><tr><th>Setting</th><th>Front</th><th>Rear</th></tr></thead><tbody id="setup"></tbody></table>
+    <button class="btn" id="saveSetup">Save this setup to the notebook</button>
+  </div>
+  <div class="band">
+    <h2>Tune in this order</h2>
+    <ol class="big">
+      <li><b>Fix the car first.</b> Straight links, free arms, bled shocks. You cannot tune out a bent part.</li>
+      <li><b>Tires.</b> Match them to the surface.</li>
+      <li><b>Ride height.</b> Set it with the battery in, after dropping the car from about 15 cm to settle the shocks.</li>
+      <li><b>Springs, then oil.</b> Springs set how far it moves, and oil sets how fast. Do not change both together.</li>
+      <li><b>Camber and toe.</b> Read the tires: even wear across the tread means the camber is right.</li>
+      <li><b>Gearing.</b> Finish with speed and temperature on the <a href="#calc">Gearing page</a>.</li>
+    </ol>
+    <h3>How a camber link works</h3><p>The upper link holds the top of the wheel. Shorten it to pull the top inward, which adds negative camber. Lengthen it to take camber away.</p>
+  </div>
+</section>
+
+<!-- Drive -->
+<section id="v-drive" class="view" hidden>
+  <div class="band clay"><h1>Drive it safely, keep it running</h1><p>A LiPo battery is the one part of this hobby that can burn a house down. Read that section first.</p></div>
+  <div class="band">
+    <h2>Battery rules</h2>
+    <table class="volts"><thead><tr><th>Pack</th><th>Full</th><th>Storage</th><th>Stop driving</th></tr></thead><tbody>
+      <tr><td><b>1 cell</b></td><td>4.20 V</td><td>3.80 V</td><td>3.20 V</td></tr>
+      <tr><td><b>2S</b></td><td>8.40 V</td><td>7.60 V</td><td>6.40 V</td></tr>
+      <tr><td><b>3S</b></td><td>12.60 V</td><td>11.40 V</td><td>9.60 V</td></tr>
+    </tbody></table>
+    <p class="hint">3.20 V is the floor. Stopping at 3.3 to 3.5 V a cell makes a pack last longer. High-voltage (LiHV) packs have different limits.</p>
+    <div class="cols">
+      <div><h3>Charging</h3><ul><li>Use a balance charger in LiPo mode with the right cell count.</li><li>Charge at 1C: 5 A for a 5,000 mAh pack.</li><li>Stay with it. Charge on a hard, fireproof surface or in a LiPo bag, well away from anything that burns.</li><li>Let a warm pack cool first. Never charge below 32°F or above 113°F.</li></ul></div>
+      <div><h3>Storing</h3><ul><li>Set it to storage voltage if you will not use it in the next few days.</li><li>Keep it cool and dry, and never in a hot car.</li><li>Unplug it from the car every time. A controller can drain a pack even when it is off.</li></ul></div>
+      <div><h3>Damaged packs</h3><ul><li>Stop using a pack that is puffy, dented, punctured or below 3.0 V in any cell.</li><li>After a hard hit, move it outdoors, away from anything that burns, and watch it for at least 15 minutes.</li><li>Take it to a battery recycling or hazardous waste site. Never put it in household trash.</li><li>If it catches fire, get people out and call 911 or your local emergency number.</li></ul></div>
+    </div>
+  </div>
+  <div class="band soft"><div class="cols two">
+    <div><h2>Before every run</h2><div id="pre" class="checks"></div><button class="btn ghost" data-clear="pre">Clear for the next run</button></div>
+    <div><h2>After every run</h2><div id="post" class="checks"></div><button class="btn ghost" data-clear="post">Clear for the next run</button></div>
+  </div></div>
+  <div class="band">
+    <h2>Service as it wears</h2>
+    <table class="kv"><tbody>
+      <tr><th>Every run</th><td>Brush off dirt, check wheel nuts, look for cracked arms and cut wires.</td></tr>
+      <tr><th>Every 5 runs</th><td>Check gear mesh, bearings, ball ends and the threadlocked screws.</td></tr>
+      <tr><th>Every 10 to 15 runs</th><td>Change the shock oil and look over the shock seals.</td></tr>
+      <tr><th>When it feels rough</th><td>Open the gearbox and diff, clean them, and grease or refill them.</td></tr>
+    </tbody></table>
+    <p>Keep it out of water unless every electronic part is rated for it. Drive away from roads, and stop if anyone walks into the area. A 1/10 car at speed can break an ankle.</p>
+  </div>
+</section>
+
+<!-- Calculators -->
+<section id="v-calc" class="view" hidden>
+  <div class="band clay calcTop">
+    <div><h1>Gearing and top speed</h1><p class="figure"><b id="spd"></b> <span id="spdSub"></span></p>
+      <div id="pinBars" class="pinBars"></div>
+      <p>Tap a row to try that pinion. A bigger pinion is faster and hotter.</p></div>
+    <form class="fields onclay" id="gearForm">
+      <label>Motor KV<input id="g-kv" type="number" inputmode="numeric" min="1"></label>
+      <label>Battery cells (S)<input id="g-cells" type="number" inputmode="numeric" min="1" max="8"></label>
+      <label>Pinion teeth<input id="g-pinion" type="number" inputmode="numeric" min="5"></label>
+      <label>Spur teeth<input id="g-spur" type="number" inputmode="numeric" min="10"></label>
+      <label>Internal ratio<input id="g-internal" type="number" inputmode="decimal" step="0.01" min="0.1"></label>
+      <label>Tire diameter, mm<input id="g-tire" type="number" inputmode="decimal" min="10"></label>
+    </form>
+  </div>
+  <div class="band">
+    <div class="cols" id="gearOut"></div>
+    <details><summary>How this is worked out</summary><p>Final drive = spur ÷ pinion × internal ratio. Speed = KV × volts ÷ final drive × tire circumference. The car speed shown takes 20% off for drag, tire slip and voltage sag. That 20% is an assumption, so check it against a GPS speed reading.</p></details>
+    <h3>Change it safely</h3><p>Go up one tooth at a time, run two minutes, and measure the motor. Below 160°F is comfortable. At 170°F stop and go two or three teeth smaller.</p>
+  </div>
+  <div class="band soft">
+    <h2>Battery run time and charging</h2>
+    <form class="fields" id="battForm">
+      <label>Capacity, mAh<input id="b-mah" type="number" inputmode="numeric" min="1"></label>
+      <label>C rating<input id="b-c" type="number" inputmode="numeric" min="1"></label>
+      <label>Average draw, A<input id="b-amps" type="number" inputmode="decimal" min="1"></label>
+      <label>Charge rate, C<input id="b-rate" type="number" inputmode="decimal" step="0.1" min="0.1"></label>
+    </form>
+    <div class="cols" id="battOut"></div>
+    <p class="hint">Printed C ratings are often optimistic. A relaxed 1/10 buggy averages somewhere around 15 to 25 A. Time one full run and adjust the draw until it matches.</p>
+  </div>
+  <div class="band">
+    <h2>Scale converter</h2>
+    <form class="fields" id="scaleForm">
+      <label>Real car length, mm<input id="s-real" type="number" inputmode="decimal" min="0"></label>
+      <label>Scale, 1 to<input id="s-scale" type="number" inputmode="decimal" min="1"></label>
+    </form><p class="figure small"><b id="scaleOut"></b></p>
+  </div>
+</section>
+
+<!-- Parts -->
+<section id="v-parts" class="view" hidden>
+  <div class="band clay"><h1>Parts and budget</h1><div id="partsMoney"></div></div>
+  <div class="band">
+    <p>Prices are rough guesses to start you off, not quotes. Replace each one with what you find, and mark anything you already own as “Have it”.</p>
+    <div class="chips" id="partFilter"></div>
+    <div id="partList"></div>
+    <form class="fields add" id="addPart">
+      <label>Add a part<input id="np-name" maxlength="80" required placeholder="Part name" autocomplete="off"></label>
+      <label>Price, $<input id="np-price" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <button class="btn">Add part</button>
+    </form>
+  </div>
+</section>
+
+<!-- Notebook -->
+<section id="v-notebook" class="view" hidden>
+  <div class="band clay"><h1>Build notebook</h1>
+    <form id="entry" class="entry">
+      <div class="seg" id="typeSeg" role="group" aria-label="Entry type"></div>
+      <label>Title<input id="n-title" maxlength="100" required autocomplete="off" placeholder="What did you do?"></label>
+      <label>Notes<textarea id="n-text" rows="4" placeholder="What changed, what happened, what to try next"></textarea></label>
+      <div class="fields" id="runFields" hidden>
+        <label>Surface<input id="n-surface" maxlength="40" autocomplete="off"></label>
+        <label>Minutes<input id="n-min" type="number" inputmode="decimal" min="0"></label>
+        <label>Motor temp, °F<input id="n-temp" type="number" inputmode="numeric" min="0"></label>
+        <label>Pinion teeth<input id="n-pinion" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <div class="row"><label class="file">Add a photo<input id="n-photo" type="file" accept="image/*"></label><label class="date">Date<input id="n-date" type="date"></label><button class="btn dark" id="n-save">Save entry</button><button class="btn ghost" type="button" id="n-cancel" hidden>Cancel</button></div>
+      <p id="photoNote" class="hint" hidden></p>
+    </form>
+  </div>
+  <div class="band">
+    <label class="search">Search the notebook<input id="q" type="search" autocomplete="off"></label>
+    <div class="chips scroll" id="logFilter"></div>
+    <div id="log"></div>
+  </div>
+  <div class="band soft">
+    <h2>Back up your data</h2>
+    <p>Everything you enter is kept only in this browser. Clearing browser data deletes it, and it does not move to another phone or address by itself. Make a backup now and then.</p>
+    <div class="row"><button class="btn" id="saveFile">Save backup file</button><button class="btn ghost" id="copyBackup">Copy backup</button><label class="file">Restore from file<input id="restoreFile" type="file" accept=".json,application/json"></label></div>
+    <details><summary>Restore from copied text</summary><label>Paste the backup<textarea id="restoreText" rows="3"></textarea></label><button class="btn ghost" id="restoreBtn">Restore</button></details>
+  </div>
+</section>
+
+<!-- Reference -->
+<section id="v-reference" class="view" hidden>
+  <div class="band clay"><h1>Reference</h1><label class="search">Find a word<input id="gq" type="search" autocomplete="off"></label></div>
+  <div class="band"><h2>Glossary</h2><dl id="gloss"></dl></div>
+  <div class="band soft"><h2>Sources and further reading</h2>
+    <ul class="links">
+      <li><a href="https://apps.associatedelectrics.com/ateamapps/reedy_power/LiPo-warnings/index.html">Reedy LiPo safety instructions</a>: voltage, temperature and disposal limits</li>
+      <li><a href="https://hobbyking.com/blog/lipo-battery-safety-storage-discharge-guide">HobbyKing LiPo storage and discharge guide</a>: cutoff, 1C charging and storage</li>
+      <li><a href="https://cdn.shopify.com/s/files/1/1751/0217/files/QuicRun_10BL60_ESC_MANUAL.pdf">Hobbywing QuicRun manual</a>: calibration, cutoff options and KV limits</li>
+      <li><a href="https://www.eurorc.com/page/135/short-set-up-guide">EuroRC short setup guide</a>: ride height, camber, toe and oil ranges</li>
+      <li><a href="https://www.competitionx.com/rc-quick-setup-guide/">CompetitionX quick setup guide</a>: what each adjustment does</li>
+      <li><a href="https://www.rccaraction.com/?p=284361">RC Car Action, How hot is too hot?</a>: motor temperature limit</li>
+      <li><a href="https://traxxas.com/articles/How-do-I-calculate-my-gear-ratio">Traxxas gear ratio guide</a>: the overall ratio formula</li>
+      <li><a href="https://devilsu.github.io/cool_stuff/tarmo5">A Tarmo5 build log</a>: lessons from a fully printed car</li>
+    </ul>
+    <p class="hint">Sources do not always agree on handling advice. Where they differ, this guide uses the usual rule that a softer end grips more. Dimensions, prices and power draw are general starting points, so check them against your own parts.</p></div>
+</section>
+</main>
+<footer class="band foot"><p>A personal build guide. Follow the manuals that come with your battery, charger and speed controller.</p></footer>
+<div id="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
