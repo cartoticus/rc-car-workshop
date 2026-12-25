@@ -13,17 +13,18 @@ const TYPES = { build: 'Build', run: 'Run', setup: 'Setup change', repair: 'Repa
 const STATUS = { need: 'Need it', ordered: 'Ordered', have: 'Have it', fitted: 'Fitted' };
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const LIB = Object.fromEntries(LIBRARY.map(i => [i.id, i]));
-const fresh = () => ({ v: 2, builds: [], active: '', custom: [], log: [], checks: {}, pack: {}, draft: {},
+const fresh = () => ({ v: 2, builds: [], active: '', custom: [], log: [], checks: {}, pack: {}, draft: {}, walk: null,
   calc: { 'g-kv': 3600, 'g-cells': 2, 'g-pinion': 21, 'g-spur': 81, 'g-internal': 2.6, 'g-tire': 85, 'b-mah': 5000, 'b-c': 50, 'b-amps': 20, 'b-rate': 1, 's-real': 4500, 's-scale': 10 } });
-const newBuild = (type, size, name) => ({ id: uid(), name: name || CARS[type].name, type, size, slots: {}, done: {}, tasks: [], setup: {}, budget: 0, oil: [] });
+const newBuild = (type, size, name) => ({ id: uid(), name: name || CARS[type].name, type, size, slots: {}, done: {}, tasks: [], setup: {}, budget: 0, oil: [], dims: {}, walk: null });
 // Accept only the shapes this page knows, so a damaged backup cannot break it.
 function clean(o) {
   const f = fresh(); if (!isObj(o)) return f;
   for (const k of ['checks', 'pack', 'draft']) if (isObj(o[k])) f[k] = o[k];
   if (isObj(o.calc)) Object.assign(f.calc, o.calc);
   if (Array.isArray(o.custom)) f.custom = o.custom.filter(c => isObj(c) && CATS[c.cat] && typeof c.id === 'string').map(c => { const n = { id: c.id, cat: c.cat, own: true, name: String(c.name || 'My part'), sub: 'Added by you', price: [+c.price?.[0] || 0, +c.price?.[0] || 0] }; if (/^https?:\/\//.test(c.url || '')) n.url = c.url; for (const s of SPECS[c.cat] || []) { const v = c[s[0]]; if (typeof v === 'number' || (typeof v === 'string' && s[2] && s[2].includes(v))) n[s[0]] = v; } return n; });
+  const walk = w => isObj(w) ? { step: String(w.step || ''), ans: isObj(w.ans) ? w.ans : {}, done: !!w.done } : null; f.walk = walk(o.walk);
   const known = id => LIB[id] || f.custom.some(c => c.id === id);
-  if (Array.isArray(o.builds)) f.builds = o.builds.filter(b => isObj(b) && CARS[b.type]).map(b => ({ ...newBuild(b.type, CARS[b.type].sizes.includes(b.size) ? b.size : CARS[b.type].sizes[0], String(b.name || '')), id: String(b.id || uid()), done: isObj(b.done) ? b.done : {}, setup: isObj(b.setup) ? b.setup : {}, budget: +b.budget || 0, oil: Array.isArray(b.oil) ? b.oil : [],
+  if (Array.isArray(o.builds)) f.builds = o.builds.filter(b => isObj(b) && CARS[b.type]).map(b => ({ ...newBuild(b.type, CARS[b.type].sizes.includes(b.size) ? b.size : CARS[b.type].sizes[0], String(b.name || '')), id: String(b.id || uid()), done: isObj(b.done) ? b.done : {}, setup: isObj(b.setup) ? b.setup : {}, dims: isObj(b.dims) ? b.dims : {}, walk: walk(b.walk), budget: +b.budget || 0, oil: Array.isArray(b.oil) ? b.oil : [],
     tasks: Array.isArray(b.tasks) ? b.tasks.filter(isObj).map(t => ({ id: String(t.id || uid()), stage: String(t.stage), name: String(t.name || ''), done: !!t.done })) : [],
     slots: Object.fromEntries(Object.entries(isObj(b.slots) ? b.slots : {}).filter(([, s]) => isObj(s) && known(s.item)).map(([k, s]) => [k, { item: s.item, status: STATUS[s.status] ? s.status : 'need', paid: s.paid === '' || s.paid == null ? '' : +s.paid || 0, note: String(s.note || '') }])) }));
   f.active = f.builds.some(b => b.id === o.active) ? o.active : f.builds[0]?.id || '';
@@ -93,9 +94,9 @@ function startBuild(p) {
 const presetCost = p => p.parts.reduce((a, id) => a + guess(LIB[id]), 0);
 
 /* ---------- views ---------- */
-const GUIDE = { design: 'Design', plan: 'Build', wire: 'Wire', tune: 'Tune', calc: 'Gearing', drive: 'Drive', reference: 'Reference' };
+const GUIDE = { walk: 'Walkthrough', design: 'Design', plan: 'Build', wire: 'Wire', tune: 'Tune', calc: 'Gearing', drive: 'Drive', reference: 'Reference' };
 const MINE = { car: 'In my car', map: 'Build map', plan: 'Build plan', log: 'Log' };
-const VIEWS = ['home', 'explore', 'type', 'library', 'item', 'car', 'map', 'plan', 'log', 'design', 'wire', 'tune', 'calc', 'drive', 'reference'];
+const VIEWS = ['home', 'explore', 'type', 'library', 'item', 'car', 'map', 'plan', 'log', 'walk', 'design', 'wire', 'tune', 'calc', 'drive', 'reference'];
 const RENDER = {};
 function route(stay) {
   stay = stay === true;
@@ -110,13 +111,13 @@ function route(stay) {
 }
 const pressed = (box, attr, val) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val));
 const onPick = (box, attr, fn) => box.addEventListener('click', e => { const b = e.target.closest('[data-' + attr + ']'); if (b && box.contains(b)) fn(b.dataset[attr], b); });
-const noCar = what => `<div class="band clay"><h1>${what}</h1><p>You have no car yet. Pick a type or load a starter build, and this page fills in.</p><a class="btn dark" href="#explore">Explore cars</a></div>`;
+const noCar = what => `<div class="band clay"><h1>${what}</h1><p>You have no car yet. Pick a type or load a starter build, and this page fills in.</p><div class="row"><a class="btn dark" href="#walk">Design my car step by step</a><a class="btn ghost" href="#explore">Explore cars</a></div></div>`;
 
 /* ---------- explore ---------- */
 let surf = 'all';
 $('surf').innerHTML = [['all', 'Anywhere'], ...Object.entries(SURFACES)].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('');
 onPick($('surf'), 'k', k => { surf = k; RENDER.explore(); });
-const carPic = t => `<svg class="pic" viewBox="0 0 300 160" role="img" aria-label="Drawing of a ${lower(CARS[t].name)}">${carBody(t)}</svg>`;
+const carPic = t => `<img class="pic" src="img/${t}.webp" width="1400" height="787" decoding="async" alt="3D render of a ${lower(CARS[t].name)}">`;
 const cheapest = t => { const c = BUILDS.filter(b => b.type === t).map(presetCost); return c.length ? Math.min(...c) : 0; };
 RENDER.explore = () => {
   pressed($('surf'), 'k', surf);
@@ -257,11 +258,11 @@ const PACK = { full: 'Charged', store: 'Storage', low: 'Used' };
 RENDER.home = () => {
   const b = build();
   if (!b) {
-    $('hero').innerHTML = `<div class="split"><div><h1>Build your own RC car</h1><p>Not sure which one yet? Compare eight types, load a starter build, and swap parts until it is yours. The site tells you what fits together.</p><a class="btn dark" href="#explore">Explore cars</a></div>${carPic('buggy2')}</div>`;
+    $('hero').innerHTML = `<div class="split"><div><h1>Build your own RC car</h1><p>Not sure which one yet? Answer a few questions and choose each part in order, or browse eight car types on your own. The site tells you what fits together.</p><div class="row"><a class="btn dark" href="#walk">Design my car step by step</a><a class="btn ghost" href="#explore">Explore cars</a></div></div>${carPic('buggy2')}</div>`;
     $('homeMain').innerHTML = `<h2>How it works</h2><div class="cols"><div><h3><a href="#explore">Pick a car</a></h3><p>Filter by where you will drive and compare full costs.</p></div><div><h3><a href="#library">Choose parts</a></h3><p>${LIBRARY.length} parts with pictures, prices, shops, pros and cons.</p></div><div><h3><a href="#map">Watch the map fill</a></h3><p>See what you have, what is missing and what clashes.</p></div><div><h3><a href="#plan">Follow the plan</a></h3><p>Tick off tested steps, then tune and log your runs.</p></div></div>`;
   } else {
     const st = stepsOf(b).map(s => ({ ...s, b })), n = nextStep(b), cs = allChecks(b).filter(c => c.l === 'no').length, w = wanted(b), miss = missing(b);
-    $('hero').innerHTML = `<div class="split"><div><h1>${esc(b.name)}</h1><p>${CARS[b.type].name}, ${SIZES[b.size][1]}. ${w.length - miss.length} of ${w.length} parts chosen${cs ? `, with ${cs} ${cs === 1 ? 'conflict' : 'conflicts'} to fix` : ''}.</p><div class="row"><a class="btn dark" href="#map">Open the build map</a><a class="btn ghost" href="#car">In my car</a></div></div>${carPic(b.type)}</div>`;
+    $('hero').innerHTML = `<div class="split"><div><h1>${esc(b.name)}</h1><p>${CARS[b.type].name}, ${SIZES[b.size][1]}. ${w.length - miss.length} of ${w.length} parts chosen${cs ? `, with ${cs} ${cs === 1 ? 'conflict' : 'conflicts'} to fix` : ''}.</p><div class="row"><a class="btn dark" href="#map">Open the build map</a>${b.walk?.done ? '<a class="btn ghost" href="#car">In my car</a>' : '<a class="btn ghost" href="#walk">Continue the design</a>'}</div></div>${carPic(b.type)}</div>`;
     $('homeMain').innerHTML = (n ? `<div class="next"><p class="hint">Next step, ${n.stage.name.toLowerCase()} stage</p><h2>${n.name}</h2><p>${n.how}</p><div class="row"><a class="btn" href="#plan">Open the build plan</a></div></div>` : `<div class="next"><p class="hint">All steps done</p><h2>The car is built. Go and drive it.</h2><p>Log each run so you can see what your changes do.</p><div class="row"><a class="btn" href="#drive">Pre-run checklist</a></div></div>`) +
       `<h2>Build progress</h2><div class="bars">${st.map(s => { const [d, t] = progress(s); return t ? `<a href="#plan"><span>${s.name}</span><i><b style="width:${d / t * 100}%"></b></i><span>${d}/${t}</span></a>` : ''; }).join('')}</div>`;
     $('money').innerHTML = moneyHTML(b);
@@ -419,6 +420,121 @@ $('restoreBtn').onclick = () => restore($('restoreText').value);
 /* ---------- glossary ---------- */
 function gloss() { const q = $('gq').value.trim().toLowerCase(); $('gloss').innerHTML = GLOSSARY.filter(x => x.join(' ').toLowerCase().includes(q)).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('') || '<div>No match.</div>'; }
 $('gq').addEventListener('input', gloss);
+
+/* ---------- design walkthrough ---------- */
+const INTRO = ['surface', 'goal', 'room', 'make', 'money', 'type'];
+const PART_ORDER = ['motor', 'esc', 'battery', 'charger', 'radio', 'servo', 'gyro', 'pinion', 'tires', 'shocks', 'body', 'gearbox', 'arms', 'shafts', 'bearings', 'plate'];
+const voltsFor = b => { const k = itemOf(b.slots.platform?.item), base = { mini: k?.route === 'rtr' ? [2, 3] : [2], ten: ['touring', 'drift'].includes(b.type) ? [2] : [2, 3], eight: [3, 4, 6] }[b.size]; return base.filter(n => !k?.cellsMax || n <= k.cellsMax); };
+const partSteps = b => { const inc = included(b), w = wanted(b); return ['platform', ...(inc.battery ? [] : ['volts']), ...PART_ORDER.filter(c => w.includes(c) && !inc[c]), 'supplies', 'numbers', 'review']; };
+const stepName = s => ({ surface: 'Ground', goal: 'Style', room: 'Space', make: 'Making', money: 'Budget', type: 'Car type', volts: 'Voltage', supplies: 'Supplies and tools', numbers: 'Size and layout', review: 'Review' }[s] || CATS[s][0]);
+// Rank every type and size against the answers, keeping the reasons.
+function rankCars(a) {
+  const cap = +a.money || 0, out = [];
+  for (const [t, c] of Object.entries(CARS)) for (const size of c.sizes) {
+    let n = 0; const yes = [], no = [], bases = LIBRARY.filter(i => i.cat === 'platform' && (i.type ? i.type === t : true) && (!i.sizes || i.sizes.includes(size)));
+    if (a.surface) { if (c.surface.includes(a.surface)) { n += c.surface[0] === a.surface ? 5 : 4; yes.push(`Drives well on ${SURFACES[a.surface].toLowerCase() === 'indoors' ? 'indoor floors' : SURFACES[a.surface].toLowerCase()}`); } else { n -= 5; no.push(`Not suited to ${a.surface === 'indoor' ? 'indoor use' : SURFACES[a.surface].toLowerCase()}`); } }
+    if (a.goal) { if (GOALS[a.goal].includes(t)) { n += 7 - GOALS[a.goal].indexOf(t) * .5; yes.push({ race: 'Made for fast corners', bash: 'Takes rough driving', climb: 'Made for climbing', slide: 'Made for drifting', cruise: 'Easy everyday fun' }[a.goal]); } else no.push({ race: 'Not a corner-carver', bash: 'Not built for hard jumps', climb: 'Poor at climbing', slide: 'Not a drift car', cruise: 'More specialized than you asked for' }[a.goal]); }
+    if (a.room === 'small') { if (size === 'mini' || ['crawler', 'drift'].includes(t)) { n += 3; yes.push('Works in a small space'); } else { n -= size === 'eight' ? 6 : 2; no.push('Wants more space than you have'); } }
+    if (a.room === 'medium' && size === 'eight') { n -= 2; no.push('A big, fast car for a medium space'); }
+    if (a.room === 'large' && size === 'eight') { n += 1; yes.push('Makes use of a large space'); }
+    if (a.make) { if (bases.some(i => i.route === a.make)) { n += 2; } else { n -= 2; no.push({ kit: 'No kit for it in the library', rtr: 'No finished car for it in the library', own: '', print: 'No printed design for it in the library' }[a.make]); } }
+    const ps = BUILDS.filter(p => p.type === t && p.size === size), same = ps.filter(p => LIB[p.parts[0]].route === a.make);
+    // With no starter build for the chosen route, a ready-to-run price would be far too low for a car you make yourself.
+    const cost = same.length ? Math.min(...same.map(presetCost)) : ps.length ? Math[a.make && a.make !== 'rtr' ? 'max' : 'min'](...ps.map(presetCost)) : 0;
+    if (cap && cost) { if (cost <= cap) { n += 2; yes.push('Within your budget'); } else { n -= cost > cap * 1.3 ? 5 : 2; no.push('Usually over your budget'); } }
+    out.push({ t, size, n, yes, no: no.filter(Boolean), cost });
+  }
+  return out.sort((x, y) => y.n - x.n);
+}
+// Rank the parts for one slot. The chosen voltage stands in for the battery until one is picked.
+function rankParts(c, b) {
+  const v = b.walk.ans.volts || 0, cap = b.budget, ph = v && !b.slots.battery && c !== 'battery' && LIBRARY.find(i => i.cat === 'battery' && i.cells === v && i.sizes.includes(b.size)), b2 = ph ? { ...b, slots: { ...b.slots, battery: { item: ph.id } } } : b, make = b.walk.ans.make;
+  const presets = BUILDS.filter(p => p.type === b.type && p.size === b.size);
+  const list = [...LIBRARY, ...S.custom].filter(i => i.cat === c).map(it => {
+    const cs = against(it, b2).filter(x => !(ph && x.id === ph.id && x.l !== 'no')).map(x => ph && x.id === ph.id ? { ...x, with: `Your ${v}S choice` } : x), l = lvl(cs), pre = presets.find(p => p.parts.includes(it.id));
+    let n = (pre ? 4 : 0) + (it.types?.includes(b.type) ? 2 : 0) + (cs.some(x => x.with === 'Car type and size') ? -4 : 0) - guess(it) / (cap && cap <= 600 ? 25 : 60);
+    if (c === 'battery' && v) n += it.cells === v ? 12 : 0; if (c === 'platform') n += it.route === make ? 14 : 0;
+    if (c === 'motor' && b.walk.ans.goal === 'race' && it.sensored) n += 1; if (c === 'charger' && it.cellsMax >= 6) n += 1;
+    return { it, cs, l, n, pre };
+  }).sort((x, y) => y.n - x.n), good = list.filter(x => x.l !== 'no'), low = Math.min(...good.map(x => guess(x.it)));
+  if (good[0]) { const g = good[0]; g.why = c === 'platform' && g.it.route === make ? { kit: 'A kit, as you asked, for this kind of car.', own: 'The route for your own design.', print: 'The route for a printed car.', rtr: 'A finished car, as you asked.' }[make] : c === 'battery' && v && g.it.cells === v ? `Matches your ${v}S choice.` : g.pre ? `Used in the ${g.pre.name} starter build.` : guess(g.it) === low ? 'The lowest-cost one that fits.' : 'The closest match to your car so far.'; }
+  return { good, bad: list.filter(x => x.l === 'no') };
+}
+const REAR = { front: .2, middle: .5, rear: .8 };
+function balance(b) { const d = b.dims, bat = ctxOf(b).battery, wb = b.size === 'eight' ? 550 : b.size === 'mini' ? 110 : bat?.mah < 3000 ? 180 : 290, wm = b.size === 'eight' ? 350 : b.size === 'mini' ? 60 : 180, rest = b.size === 'eight' ? 2400 : b.size === 'mini' ? 450 : 1050; return Math.round((rest * .5 + wb * REAR[d.bat || 'middle'] + wm * REAR[d.mot || 'rear']) / (rest + wb + wm) * 100); }
+function sizeSVG(b) {
+  const [W0, H0] = DIMS[b.type][b.size], wb = Math.min(700, Math.max(60, +b.dims.wb || W0)), wd = Math.min(700, Math.max(50, +b.dims.w || H0)), k = Math.min(250 / wb, 210 / wd), h = wb * k, w = wd * k, x = 180 - w / 2, y = 62, tw = Math.max(16, w * .16), th = Math.min(h * .36, 80), at = p => y + h * REAR[p], t = (x, y, s, f = 'var(--ink)', r = '') => `<text x="${x}" y="${y}" fill="${f}" font-size="14" font-weight="600" text-anchor="middle" ${r}>${s}</text>`;
+  const own = ['own', 'print'].includes(routeOf(b)), same = (b.dims.bat || 'middle') === (b.dims.mot || 'rear'), bw = Math.min(62, w * .36), blk = (cx, p, f, s) => `<rect x="${cx - bw / 2}" y="${at(p) - 18}" width="${bw}" height="36" rx="5" fill="${f}" stroke="#fff" stroke-width="1.5"/>${t(cx, at(p) + 5, s, '#fff')}`;
+  return `<svg id="sizeSvg" viewBox="0 0 360 ${Math.round(h + 150)}" role="img" aria-label="Top view to scale: wheelbase ${wb} mm, width ${wd} mm" font-family="Barlow,sans-serif">${t(180, 16, 'Front')}<path d="M${180 - w * .16} ${y - 34}H${180 + w * .16}L${180 + w * .27} ${y + h * .2}V${y + h * .85}L${180 + w * .18} ${y + h + 36}H${180 - w * .18}L${180 - w * .27} ${y + h * .85}V${y + h * .2}z" fill="var(--clay)"/><path d="M${x + tw} ${y}H${x + w - tw}M${x + tw} ${y + h}H${x + w - tw}" stroke="var(--mute)" stroke-width="6"/>${[[x, y], [x + w - tw, y], [x, y + h], [x + w - tw, y + h]].map(([a, c]) => `<rect x="${a}" y="${c - th / 2}" width="${tw}" height="${th}" rx="7" fill="#171412" stroke="var(--mute)"/>`).join('')}
+  ${own ? blk(same ? 180 - bw / 2 - 2 : 180, b.dims.bat || 'middle', '#171412', bw < 46 ? 'Bat' : 'Battery') + blk(same ? 180 + bw / 2 + 2 : 180, b.dims.mot || 'rear', '#1670c4', 'Motor') : ''}<path d="M22 ${y}V${y + h}M15 ${y}h14M15 ${y + h}h14M${x} ${y + h + 62}H${x + w}M${x} ${y + h + 55}v14M${x + w} ${y + h + 55}v14" stroke="var(--ink)" stroke-width="1.5"/>${t(12, y + h / 2, wb + ' mm', undefined, `transform="rotate(-90 12 ${y + h / 2})"`)}${t(180, y + h + 82, wd + ' mm')}</svg>`;
+}
+const designText = b => { const d = b.dims, a = b.walk?.ans || {}, lab = k => ASK[k][2].find(x => x[0] === a[k])?.[1]; return [`${b.name}: ${CARS[b.type].name}, ${SIZES[b.size][1]}`, ...['surface', 'goal', 'room', 'make', 'money'].filter(lab).map(k => `${stepName(k)}: ${lab(k)}`), '', ...slotsOf(b).map(s => `${CATS[s.it.cat][0]}: ${s.it.name} (about ${cash(Math.round(costOf(s)))})`), '', `Total: about ${cash(Math.round(slotsOf(b).reduce((x, s) => x + costOf(s), 0)))}`, d.wb || d.w ? `Wheelbase ${d.wb || '?'} mm, width ${d.w || '?'} mm` : '', d.why ? 'Notes: ' + d.why : ''].filter((x, i, l) => x || l[i - 1]).join('\n').trim(); };
+RENDER.walk = () => {
+  const b = build(), v = $('v-walk'); if (!S.walk && !b) S.walk = { step: 'surface', ans: {} };
+  const intro = !!S.walk; if (!intro && !b.walk) b.walk = { step: 'platform', ans: { make: routeOf(b) }, done: false };
+  const W = intro ? S.walk : b.walk, steps = intro ? INTRO : partSteps(b); if (!steps.includes(W.step)) { const i = PART_ORDER.indexOf(W.step); W.step = intro ? 'surface' : steps.find(s => PART_ORDER.indexOf(s) > i && i > -1) || 'platform'; }
+  const s = W.step, i = steps.indexOf(s), done = x => intro ? W.ans[x] != null : x === 'volts' ? W.ans.volts : x === 'review' ? W.done : x === 'numbers' ? b.dims.wb && b.dims.w : x === 'supplies' ? slotsOf(b).some(q => q.key.startsWith('x:')) : !!b.slots[x];
+  const opt = (id, on, art, title, text, extra = '', tag = '') => `<button class="opt" data-pick="${esc(id)}" aria-pressed="${on}">${art}<span>${tag ? `<em>${tag}</em>` : ''}<b>${title}</b>${text}${extra}</span></button>`;
+  let title, help, main = '', picked = done(s);
+  if (ASK[s]) { [title, help] = ASK[s]; main = `<div class="opts">${ASK[s][2].map(([k, n, t]) => opt(k, W.ans[s] === k, '', n, t)).join('')}</div>`; }
+  else if (s === 'type') {
+    title = 'Which car suits your answers?'; help = 'These are ranked from what you told us. Choose the one you like best, even if it is not first.';
+    const r = rankCars(W.ans), one = (x, k) => opt(x.t + ':' + x.size, false, carPic(x.t), `${CARS[x.t].name}, ${SIZES[x.size][0]}`, CARS[x.t].use, `${x.yes.length ? `<small><b>For:</b> ${x.yes.join('. ')}.</small>` : ''}${x.no.length ? `<small><b>Against:</b> ${x.no.join('. ')}.</small>` : ''}${x.cost ? `<small>From about ${cash(Math.round(x.cost / 10) * 10)} complete</small>` : ''}`, k === 0 ? 'Best match' : '');
+    main = `<div class="opts">${r.slice(0, 4).map(one).join('')}</div><details><summary>See the other ${r.length - 4}</summary><div class="opts">${r.slice(4).map(x => one(x, 9)).join('')}</div></details>`;
+  } else if (s === 'volts') { const vs = voltsFor(b); title = 'How much voltage?'; help = 'Voltage sets the speed, the heat and what every electrical part must handle, so decide it before the motor.' + (vs.length === 1 ? ' One choice makes sense for this car.' : ''); main = `<div class="opts">${vs.map((n, k) => opt(n, W.ans.volts === n, '', VOLTS[n][0], VOLTS[n][1], '', (b.size === 'eight' && vs.includes(4) ? n === 4 : k === 0) ? 'Recommended' : '')).join('')}</div>`; }
+  else if (DECIDE[s]) {
+    [title, help] = DECIDE[s]; const { good, bad } = rankParts(s, b), cur = b.slots[s]?.item, row = (x, k) => opt(x.it.id, cur === x.it.id, pic(x.it), esc(x.it.name), esc(x.it.sub || ''), `<small>${range(x.it).replace(/^a/, 'A').replace(/^c/, 'C')}</small>${x.why && k === 0 ? `<small><b>Why:</b> ${x.why}</small>` : ''}${x.it.pros ? `<small><b>For:</b> ${x.it.pros[0]}. <b>Against:</b> ${x.it.cons[0]}.</small>` : ''}${x.cs.filter(q => q.l !== 'ok').slice(0, 2).map(q => `<small>${badge(q.l)} ${q.w}</small>`).join('')}`, k === 0 ? 'Recommended' : '');
+    if (s === 'platform' && W.ans.make && !good.some(x => x.it.route === W.ans.make)) help += ' The library has nothing for this car in the way you wanted to make it, so these are the nearest choices.';
+    main = good.length ? `<div class="opts">${good.map(row).join('')}</div>` : '<p>Nothing in the library fits. Skip this step, then add your own part on the In my car page.</p>';
+    if (cur) main += `<p><a href="#item-${esc(cur)}">Read the full page for ${esc(itemOf(cur).name)}</a></p>`;
+    if (bad.length) main += `<details><summary>${bad.length} that won’t work, and why</summary><ul class="checksOut">${bad.map(x => `<li>${badge('no')}<span><a href="#item-${esc(x.it.id)}">${esc(x.it.name)}</a>${x.cs.find(q => q.l === 'no').w}</span></li>`).join('')}</ul></details>`;
+  } else if (s === 'supplies') {
+    title = 'Do you have the supplies and tools?'; help = 'Tap what you need to buy, so it joins the shopping list. Leave out anything you already own.';
+    main = `<div class="opts">${LIBRARY.filter(x => CATS[x.cat][2]).map(x => opt(x.id, !!b.slots['x:' + x.id], pic(x), x.name, x.use, `<small>${range(x).replace(/^a/, 'A')}</small>`)).join('')}</div>`;
+  } else if (s === 'numbers') {
+    const [d0, d1] = DIMS[b.type][b.size], own = ['own', 'print'].includes(routeOf(b)), base = b.size === 'eight' && CARS[b.type].setup8 || CARS[b.type].setup, seg = (k, l, def) => `<div><b>${l}</b><div class="seg" role="group" aria-label="${l}">${Object.keys(REAR).map(p => `<button data-lay="${k}:${p}" aria-pressed="${(b.dims[k] || def) === p}">${p[0].toUpperCase() + p.slice(1)}</button>`).join('')}</div></div>`, r = own ? balance(b) : 0;
+    title = own ? 'Set the size and layout' : 'Write down the size'; help = own ? 'These numbers fix your drawing. A longer wheelbase is steadier and a shorter one turns quicker. More width resists rolling over.' : 'Your base car already fixes these. Copy them from its manual, so you can match a body and spares.'; picked = done(s);
+    main = `<div class="mapGrid"><div id="sizeBox">${sizeSVG(b)}</div><div><div class="fields"><label>Wheelbase, mm<input id="d-wb" type="number" inputmode="numeric" min="60" max="700" value="${esc(b.dims.wb)}" placeholder="${d0}"></label><label>Width, mm<input id="d-w" type="number" inputmode="numeric" min="50" max="700" value="${esc(b.dims.w)}" placeholder="${d1}"></label></div><p class="hint">A ${SIZES[b.size][1]} ${lower(CARS[b.type].name)} is typically around ${d0} by ${d1} mm.${base ? ` Ride height starts at ${base.ride[0]} mm front and ${base.ride[1]} mm rear.` : ''}</p><button class="btn ghost" id="useTyp">Use the typical size</button>
+     ${own ? `<div class="gap">${seg('bat', 'Battery position', 'middle')}${seg('mot', 'Motor position', 'rear')}</div><div class="stat"><b>${r}%</b>of the weight on the rear axle, as a rough guess</div><p>${b.type === 'buggy2' || b.type === 'drift' ? (r >= 57 ? 'Good for rear-wheel drive: the driven tires are loaded.' : 'Light at the back for rear-wheel drive. Move the battery or motor rearward for more grip.') : b.type === 'crawler' ? (r <= 48 ? 'Weight toward the front helps a crawler climb.' : 'Crawlers climb better with more weight at the front.') : (r >= 47 && r <= 57 ? 'Close to even, which suits four-wheel drive.' : 'Four-wheel drive likes a more even split.')}</p>` : ''}
+     <label class="gap">Design notes<textarea id="d-why" rows="3" placeholder="Why you chose this, and anything to remember">${esc(b.dims.why)}</textarea></label></div></div>`;
+  } else {
+    const miss = missing(b), cs = allChecks(b), tot = Math.round(slotsOf(b).reduce((x, q) => x + costOf(q), 0)), bad = cs.some(c => c.l === 'no'), tidy = !miss.length && !bad;
+    title = W.done ? 'Your design is finished' : tidy ? 'Your design is ready' : 'Almost there'; help = tidy ? 'Every part is chosen and nothing conflicts. Go through the last checks before you spend money.' : 'Settle the points below, or finish now and come back later.';
+    main = `<div class="cols"><div><h2>${esc(b.name)}</h2>${carPic(b.type)}</div><div><h2>Cost</h2><div class="stat"><b>${cash(tot)}</b>estimated total${b.budget ? `, ${tot > b.budget ? cash(tot - b.budget) + ' over' : cash(b.budget - tot) + ' under'} your ${cash(b.budget)} budget` : ''}</div>${b.budget && tot > b.budget ? '<p>To cut the cost, look first at the base car, then the charger, radio and servo.</p>' : ''}${b.dims.wb ? `<p>Wheelbase ${esc(b.dims.wb)} mm, width ${esc(b.dims.w || '?')} mm.</p>` : '<p>No size written down yet.</p>'}</div></div>
+     ${miss.length ? `<h2>Still to choose</h2><div class="chips">${miss.map(c => `<button data-goto="${c}">${CATS[c][0]}</button>`).join('')}</div>` : ''}
+     <h2>Parts</h2><div class="thumbs wide">${slotsOf(b).map(q => `<button data-goto="${q.key.startsWith('x:') ? 'supplies' : q.key}">${pic(q.it)}<span><b>${CATS[q.it.cat][0]}</b>${esc(q.it.name)}</span></button>`).join('')}</div><div class="gap">${issueHTML(b, cs)}</div>
+     <div class="row gap">${W.done ? '<a class="btn" href="#plan">Go to the build plan</a><a class="btn ghost" href="#map">See the build map</a>' : `<button class="btn" id="finish">Finish the design</button>`}<button class="btn ghost" id="copySheet">Copy the design sheet</button></div>${W.done ? `<h2 class="gap">What to do next</h2><ol class="big">${(stepsOf(b)[0].steps.filter(x => !b.done[x.id])).map(x => `<li><b>${x.name}.</b> ${x.how}</li>`).join('')}</ol>` : ''}`;
+  }
+  const spent = b && !intro ? Math.round(slotsOf(b).reduce((x, q) => x + costOf(q), 0)) : 0;
+  v.innerHTML = `<div class="band clay walkTop"><div class="walkBar" role="group" aria-label="Steps">${steps.map(x => `<button data-goto="${x}" class="${x === s ? 'now' : ''}${done(x) ? ' did' : ''}" aria-label="${stepName(x)}${done(x) ? ', done' : ''}"${x === s ? ' aria-current="step"' : ''}></button>`).join('')}</div><p class="where">${intro ? 'Part 1, the car' : `Part 2, ${esc(b.name)}`}: ${stepName(s)}, ${i + 1} of ${steps.length}</p><h1>${title}</h1><p>${help}</p></div>
+   <div class="band">${main}</div><div class="walkNav"><div>${i > 0 ? '<button class="btn ghost" data-move="-1">Back</button>' : intro && b ? '<button class="btn ghost" data-move="quit">Keep my current car</button>' : !intro ? '<button class="btn ghost" data-move="type">Change car type</button>' : '<span></span>'}${!intro ? `<span class="sum">${cash(spent)} <small>${b.budget ? `of ${cash(b.budget)}` : 'so far'}</small></span>` : ''}${s === 'review' ? '<button class="btn ghost" data-move="new">Start over</button>' : s === 'type' ? '<span></span>' : `<button class="btn" data-move="1">${picked ? 'Next' : 'Skip'}</button>`}</div></div>`;
+  if (s === 'numbers') {
+    const put = () => { b.dims.wb = $('d-wb').value; b.dims.w = $('d-w').value; b.dims.why = $('d-why').value; save(); }, nx = () => { v.querySelector('[data-move="1"]').textContent = b.dims.wb && b.dims.w ? 'Next' : 'Skip'; };
+    ['d-wb', 'd-w', 'd-why'].forEach(id => { $(id).oninput = () => { put(); $('sizeBox').innerHTML = sizeSVG(b); nx(); }; }); $('useTyp').onclick = () => { [$('d-wb').value, $('d-w').value] = DIMS[b.type][b.size]; put(); route(true); };
+  }
+  if (s === 'review') {
+    $('copySheet').onclick = () => navigator.clipboard.writeText(designText(b)).then(() => toast('Design sheet copied.'), () => toast('Copying was blocked by the browser.'));
+    if ($('finish')) $('finish').onclick = () => { W.done = true; b.done.p1 = 1; if (b.dims.wb && b.dims.w) b.done.p2 = 1; if (['gearbox', 'arms', 'shocks'].every(c => b.slots[c])) b.done.p3 = 1; S.log.unshift({ id: uid(), at: Date.now(), build: b.id, type: 'build', title: 'Design finished', text: designText(b), date: today(), photo: '' }); save(); route(); toast('Design saved. The sheet is in your log.'); };
+  }
+};
+const stepAt = s => { (S.walk || build().walk).step = s; save(); route(); };
+onPick($('v-walk'), 'goto', stepAt);
+onPick($('v-walk'), 'lay', x => { const [k, p] = x.split(':'); build().dims[k] = p; save(); route(true); });
+onPick($('v-walk'), 'move', m => { const b = build();
+  if (m === 'quit') { S.walk = null; save(); return route(); }
+  if (m === 'new') { S.walk = { step: 'surface', ans: {} }; save(); return route(); }
+  if (m === 'type') { S.walk = { step: 'type', ans: { ...b.walk.ans } }; save(); return route(); }
+  const steps = S.walk ? INTRO : partSteps(b), i = steps.indexOf((S.walk || b.walk).step); stepAt(steps[i + +m]); });
+onPick($('v-walk'), 'pick', k => { const b = build();
+  if (S.walk) { const W = S.walk;
+    if (W.step !== 'type') { W.ans[W.step] = k; return stepAt(INTRO[INTRO.indexOf(W.step) + 1]); }
+    const [t, z] = k.split(':'), reuse = b && b.walk && !slotsOf(b).length, n = reuse ? b : newBuild(t, z); if (!reuse) S.builds.push(n); else if (n.name === CARS[n.type].name) n.name = CARS[t].name;
+    n.type = t; n.size = z; n.budget = +W.ans.money || n.budget; n.walk = { step: 'platform', ans: { ...W.ans, volts: null }, done: false }; S.active = n.id; S.walk = null; save(); return route(); }
+  const s = b.walk.step;
+  if (s === 'volts') { b.walk.ans.volts = +k; save(); return route(true); }
+  const key = s === 'supplies' ? 'x:' + k : s; if (b.slots[key]?.item === k) delete b.slots[key]; else b.slots[key] = { item: k, status: 'need', paid: '', note: '' };
+  if (s === 'platform' && b.walk.ans.volts && !voltsFor(b).includes(b.walk.ans.volts)) b.walk.ans.volts = null;
+  save(); route(true); });
 
 function fill() { checks(); fillCalc(); gloss(); resetEntry(); setType(S.draft.type); NF.forEach(i => { $(i).value = S.draft[i] || ''; }); route(true); }
 addEventListener('hashchange', () => { openStep = null; route(); });

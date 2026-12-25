@@ -7,7 +7,8 @@ It is a plain static site with no build step.
 - `index.html`: pages and text
 - `library.js`: car types, parts, prices, shop links and starter builds
 - `fit.js`: compatibility rules
-- `art.js`: drawings of cars and parts
+- `art.js`: drawings of parts and products
+- `img/`: 3D renders of the eight car types, made by `tools/cars.py` and `tools/finish.py`
 - `data.js`: build steps, symptoms, checklists and glossary
 - `app.js`: behavior
 - `style.css`: look
@@ -19,6 +20,13 @@ Open `index.html` in a browser, or serve the folder with `python3 -m http.server
 ## Publish it on GitHub Pages
 
 In the repository, go to **Settings → Pages**, choose **Deploy from a branch**, then `main` and `/ (root)`. On a free GitHub plan the repository must be public.
+
+## Change a car picture
+
+Colors, wheel sizes and body shapes are in the `CONF` table in `tools/cars.py`. It needs Python 3.13, `pip install bpy pillow numpy`, and about two minutes per car.
+
+    python tools/cars.py buggy2 buggy2.png
+    python tools/finish.py buggy2.png img/buggy2.webp
 
 ## Your data
 

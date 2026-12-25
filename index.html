@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>RC car workshop</title>
-<meta name="claude:search" content="A guide and workbench for building an electric RC car: explore car types, browse an illustrated parts library with prices and shops, check which parts are compatible, and follow a build plan. People track what is in their car on a visual build map, tick off steps, work out gearing and keep a log. Clay-red pages with drawn cars and parts. Also known as an RC car handbook, parts picker or build log.">
+<meta name="claude:search" content="A guide and workbench for building an electric RC car: walk through each design choice, explore car types, browse an illustrated parts library with prices and shops, check which parts are compatible, and follow a build plan. People track what is in their car on a visual build map, tick off steps, work out gearing and keep a log. Clay-red pages with drawn cars and parts. Also known as an RC car handbook, parts picker or build log.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Explore, design, build, wire, tune and drive your own electric RC car. Parts library with compatibility checks, build map and notebook.">
 <meta name="theme-color" content="#c2410f">
@@ -41,7 +41,7 @@
 
 <!-- Explore -->
 <section id="v-explore" class="view" hidden>
-  <div class="band clay"><h1>Which car should you build?</h1><p>Start with where you will drive. Open a type to see its strengths, weaknesses and starter builds.</p><div class="chips" id="surf" role="group" aria-label="Where you will drive"></div></div>
+  <div class="band clay"><h1>Which car should you build?</h1><p>Open a type to see its strengths, weaknesses and starter builds. Not sure? <a href="#walk">Answer a few questions instead</a>.</p><div class="chips" id="surf" role="group" aria-label="Where you will drive"></div></div>
   <div class="band"><div class="cards" id="types"></div></div>
   <div class="band soft"><h2>Starter builds by cost</h2><p>Each is a full parts list that you can load and change. Costs add up example prices and estimates for the car, electronics, battery and charger, but not tools.</p><div id="starters"></div></div>
 </section>
@@ -59,9 +59,12 @@
 <section id="v-map" class="view" hidden></section>
 <section id="v-plan" class="view" hidden></section>
 
+<!-- Design walkthrough -->
+<section id="v-walk" class="view" hidden></section>
+
 <!-- Design -->
 <section id="v-design" class="view" hidden>
-  <div class="band clay"><h1>Design the car around its parts</h1><p>Choose the surface, then the donor parts, then draw the chassis to fit. In that order, most of the hard decisions make themselves.</p></div>
+  <div class="band clay"><h1>Design the car around its parts</h1><p>Choose the surface, then the donor parts, then draw the chassis to fit. In that order, most of the hard decisions make themselves.</p><a class="btn dark" href="#walk">Design my car step by step</a></div>
   <div class="band clay hero"><p>Tap any part to see what it does. This is a 2WD buggy, and the other types use the same systems.</p><svg id="car" viewBox="0 20 900 400" role="group" aria-label="Side view of a buggy with its body off"></svg><div class="partCard" id="partCard" aria-live="polite"></div><div class="chips scroll" id="partChips"></div></div>
   <div class="band">
     <h2>Choose a route</h2>

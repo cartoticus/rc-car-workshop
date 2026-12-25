@@ -178,3 +178,36 @@ const USES = {
   s1: ['arms'], s2: ['shocks'], s3: ['shocks'], s4: ['servo'], s6: ['tires'], e1: ['esc', 'battery'], e2: ['esc', 'radio'], e3: ['esc', 'servo', 'radio'], e4: ['esc'], e5: ['radio', 'gyro'], e6: ['esc', 'radio'], e7: ['servo', 'radio'],
   r1: ['motor', 'pinion'], r2: ['radio'], r4: ['battery', 'charger', 'body'], r5: ['motor'],
 };
+
+// The design walkthrough. Each question: title, help, then [answer, label, note].
+const ASK = {
+  surface: ['Where will you drive most?', 'The ground decides more than anything else. Choose the place you can get to most often, not the most exciting one.', [['pavement', 'Smooth pavement', 'Car parks, tennis courts, quiet paved areas'], ['dirt', 'Dirt or gravel', 'Tracks, paths, building-site ground'], ['grass', 'Grass', 'Gardens and fields'], ['rocks', 'Rocks and trails', 'Boulders, roots, steps and slopes'], ['indoor', 'Indoors', 'Garage, hall or living room']]],
+  goal: ['What should it do best?', 'No car does everything. Pick the thing that would make you smile.', [['race', 'Corner fast', 'Precise driving and lap times'], ['bash', 'Jump and take abuse', 'Rough driving with few repairs'], ['climb', 'Climb slowly', 'Pick a line over obstacles'], ['slide', 'Drift', 'Long, controlled slides'], ['cruise', 'Just drive around', 'Relaxed fun on most days']]],
+  room: ['How much space do you have?', 'A fast car needs far more room than people expect. At 30 mph a car covers about 44 feet every second.', [['small', 'Small', 'A room, garage or small yard'], ['medium', 'Medium', 'A large yard or half a car park'], ['large', 'Large', 'A field, track or empty lot']]],
+  make: ['How much do you want to make yourself?', 'This sets the design work ahead of you. You can start with a kit and design your own chassis for the next car.', [['kit', 'Build a kit', 'Every part fits, and you choose the electronics'], ['own', 'Design my own chassis', 'You draw the plate and use donor running gear'], ['print', 'Print it', 'You own or can use a 3D printer'], ['rtr', 'Start from a finished car', 'Drive now, then change it piece by piece']]],
+  money: ['What can you spend in total?', 'Include the battery and charger. Tools are extra if you have none, often $60 to $150.', [['350', 'Up to $350', 'Finished small cars or a simple kit'], ['600', 'Up to $600', 'Most 1/10 builds'], ['1000', 'Up to $1,000', 'Good 1/10 kits and crawlers'], ['0', 'More, or not sure', 'Opens up 1/8 racing kits']]],
+};
+const GOALS = { race: ['buggy2', 'buggy4', 'touring', 'truggy'], bash: ['monster', 'sct', 'buggy4', 'truggy'], climb: ['crawler'], slide: ['drift'], cruise: ['sct', 'touring', 'buggy2', 'monster', 'crawler'] };
+const VOLTS = { 2: ['2S, 7.4 V', 'Calm, cool-running and cheap. The right start for most 1/10 cars.'], 3: ['3S, 11.1 V', 'Half as much voltage again, so more speed and more heat. Every part must be rated for it.'], 4: ['4S, 14.8 V', 'The usual choice for 1/8 cars.'], 6: ['6S, 22.2 V', 'Extreme speed in 1/8 cars. Costly, and not for a first car.'] };
+// How to decide each part: [question, what to look at]
+const DECIDE = {
+  platform: ['Choose the base of the car', 'This fixes the size, the gear pitch, the wheel hex and the space for everything else. Look for spare arms and gears on sale before you commit.'],
+  motor: ['Choose the motor', 'Brushed is cheap and simple. Brushless is faster and lasts longer. Sensored brushless starts smoothly, which matters most for drifting and precise driving. A lower KV pulls harder and runs cooler, and a higher KV is faster.'],
+  esc: ['Choose the speed controller', 'It must match the motor’s kind and your voltage. Extra amps are good: a controller working well below its limit stays cool. Sets that include the motor often cost less.'],
+  battery: ['Choose the battery', 'More mAh gives longer runs and more weight. The C rating shows how hard it can be pushed. Check the tray size and the plug before buying.'],
+  charger: ['Choose the charger', 'Buy for the biggest pack you expect to own. A storage mode is worth having, because LiPo packs should not be left full.'],
+  radio: ['Choose the radio', 'Two channels drive a car. A third helps with a gyro or lights, and crawlers can use more. Adjustable end points protect the servo.'],
+  servo: ['Choose the steering servo', 'Big tires and rocks need strength. Fast pavement cars need speed. Metal gears survive crashes.'],
+  gyro: ['Choose the gyro', 'A rear-wheel-drive drift car is very hard to hold in a slide without one.'],
+  pinion: ['Choose the pinion', 'The bore fits the motor shaft and the pitch fits the spur gear. Start with a small pinion, then go up a tooth at a time while the motor stays cool.'],
+  tires: ['Choose wheels and tires', 'Tires change the car more than any other part. Match the tread to your ground and the hex to your hubs.'],
+  shocks: ['Choose the shocks', 'Length matters most. Measure from the tower hole to the arm hole at ride height, and allow for full travel both ways.'],
+  body: ['Choose the body', 'Match the wheelbase and width. Leave holes for cooling air.'],
+  plate: ['Choose the chassis plate', 'G10 is the easier first material. Carbon is stiffer but conducts electricity, and dust from both is harmful.'],
+  gearbox: ['Choose the gearbox', 'Everything at the driven end is drawn around it: motor position, spur pitch and shaft length. Pick a model with spares on sale.'],
+  arms: ['Choose arms and hubs', 'Take them from the same model as the gearbox, so the shaft lengths and hinge pins agree.'],
+  shafts: ['Choose the driveshafts', 'Use the donor model’s length. If you change the width, check for binding at full travel.'],
+  bearings: ['Choose the bearings', 'List every shaft and hub size from the donor manual, then buy one set.'],
+};
+// Typical size in mm: wheelbase, width. General figures to start from, not rules.
+const DIMS = { buggy2: { ten: [280, 250] }, buggy4: { ten: [280, 250], eight: [325, 308] }, truggy: { eight: [360, 420] }, sct: { ten: [325, 295] }, monster: { mini: [180, 200], ten: [270, 330], eight: [350, 430] }, touring: { ten: [257, 190] }, drift: { ten: [257, 200] }, crawler: { mini: [150, 110], ten: [313, 235] } };
